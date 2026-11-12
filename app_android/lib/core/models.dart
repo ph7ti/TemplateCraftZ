@@ -314,7 +314,9 @@ class Holiday {
       try {
         final dt = DateTime.parse(trimmed);
         set.add(DateTime(dt.year, dt.month, dt.day));
-      } on FormatException {}
+      } on FormatException {
+        // feriado inválido: ignora a entrada
+      }
     }
     return set;
   }

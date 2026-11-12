@@ -5,17 +5,18 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
 import 'package:app_android/core/logger.dart';
 import 'package:app_android/core/models.dart';
 
-class MockPathProvider extends PathProviderPlatform {
+class MockPathProvider extends PathProviderPlatform with MockPlatformInterfaceMixin {
   MockPathProvider(this.tempDir);
 
   final Directory tempDir;
 
   @override
-  Future<Directory?> getApplicationDocumentsDirectory() async => tempDir;
+  Future<String?> getApplicationDocumentsPath() async => tempDir.path;
 }
 
 void main() {
@@ -123,9 +124,9 @@ void main() {
   });
 }
 
-class _OriginalPathProvider extends PathProviderPlatform {
+class _OriginalPathProvider extends PathProviderPlatform with MockPlatformInterfaceMixin {
   @override
-  Future<Directory?> getApplicationDocumentsDirectory() async {
+  Future<String?> getApplicationDocumentsPath() async {
     throw UnimplementedError();
   }
 }

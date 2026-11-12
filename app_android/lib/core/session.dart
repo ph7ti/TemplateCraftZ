@@ -104,6 +104,7 @@ class CookieJar {
   final Map<String, List<_Cookie>> _store = {};
 
   /// Retorna cookies válidos para [url] (domain/path match, não expirados).
+  // ignore: library_private_types_in_public_api
   List<_Cookie> cookiesFor(Uri url) {
     final now = DateTime.now();
     final host = url.host.toLowerCase();
@@ -132,7 +133,7 @@ class CookieJar {
 
       // Domain default = host da URL
       final domain = cookie.domain.isNotEmpty ? cookie.domain.toLowerCase() : url.host.toLowerCase();
-      final path = cookie.path;
+      final path = cookie.path.isNotEmpty ? cookie.path : _defaultPath(url.path);
 
       final normalized = _Cookie(
         name: cookie.name,
@@ -224,7 +225,9 @@ class _Cookie {
         // Formato HTTP date: "Wdy, DD-Mon-YYYY HH:MM:SS GMT"
         try {
           expiresAt = _parseHttpDate(dateStr);
-        } on FormatException {}
+        } on FormatException {
+          // data inválida: ignora o atributo Expires
+        }
       } else if (lower == 'httponly') {
         httpOnly = true;
       } else if (lower == 'secure') {

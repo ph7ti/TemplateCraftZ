@@ -38,6 +38,7 @@ dev_dependencies:
   http_mock_adapter: ^0.6.0
   # Para mock de path_provider em testes
   path_provider_platform_interface: ^2.1.0
+  plugin_platform_interface: ^2.1.0
 
 flutter:
   uses-material-design: true
