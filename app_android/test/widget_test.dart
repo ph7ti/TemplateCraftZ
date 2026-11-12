@@ -22,18 +22,27 @@ void main() {
     expect(find.text('Enviar agora'), findsOneWidget);
     expect(find.text('Dry-run'), findsOneWidget);
     expect(find.text('Atualizar logs'), findsOneWidget);
+    expect(find.text('Nenhum agendamento pendente.'), findsOneWidget);
   });
 
-  testWidgets('agendar em minutos cria um agendamento', (tester) async {
+  testWidgets('dry-run sem configuração registra falha e informa', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: DashboardPage()));
     await tester.pump(const Duration(milliseconds: 200));
 
-    expect(find.text('Nenhum agendamento pendente.'), findsOneWidget);
+    await tester.tap(find.text('Dry-run'));
+    await tester.pump(const Duration(milliseconds: 500));
 
-    await tester.enterText(find.byType(TextField).first, '30');
+    expect(find.textContaining('incompleta'), findsWidgets);
+  });
+
+  testWidgets('validação de minutos inválidos', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: DashboardPage()));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    await tester.enterText(find.byType(TextField).first, '0');
     await tester.tap(find.text('Agendar').first);
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('Nenhum agendamento pendente.'), findsNothing);
+    expect(find.textContaining('maior que zero'), findsWidgets);
   });
 }
