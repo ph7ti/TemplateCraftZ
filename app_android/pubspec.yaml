@@ -9,9 +9,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  # HTTP + retry + cookies
+  # HTTP com retry embutido (package:http/retry.dart)
   http: ^1.2.0
-  http_retry: ^3.0.0
   # Persistência segura (substitui Fernet)
   flutter_secure_storage: ^9.2.0
   # SharedPreferences para scheduler/agenda

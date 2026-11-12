@@ -1,12 +1,12 @@
 // lib/core/session.dart
 // HTTP Client com retry, headers Chrome, cookie jar manual (para captcha cookie).
-// Port de core/session.py + partes de post_core.py (build_session).
+// Usa RetryClient embutido no package:http (v1.x) — substitui http_retry descontinuado.
 
 import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
-import 'package:http_retry/http_retry.dart';
+import 'package:http/retry.dart';
 
 /// User-Agent Chrome 120 Windows — igual ao Python.
 const String kBrowserUserAgent =
@@ -53,6 +53,8 @@ http.Client createBrowserClient({
 }) {
   final jar = cookieJar ?? CookieJar();
   final innerClient = _BrowserInnerClient(jar: jar, baseUrl: baseUrl);
+
+  // RetryClient do package:http/retry.dart (v1.x)
   final retryClient = RetryClient(
     innerClient,
     retries: retries,
@@ -89,9 +91,7 @@ class _BrowserInnerClient extends http.BaseClient {
     // Resolve URL relativa se baseUrl definido
     if (baseUrl != null && !uri.isAbsolute) {
       final resolved = Uri.parse(baseUrl!).resolveUri(uri);
-      // Cria nova request com URL resolvida (BaseRequest não permite mudar URL depois de criado)
-      // Workaround: usa _inner.send com request original mas intercepta no middleware?
-      // Simples: exigir URL absoluta nas chamadas.
+      // Workaround: exigir URL absoluta nas chamadas.
     }
 
     return _inner.send(request);
@@ -259,9 +259,7 @@ class _Cookie {
 
 /// Helper para contar tentativas realizadas (equivalente a _count_attempts no Python).
 int countAttempts(http.BaseResponse response, int defaultRetries) {
-  // http_retry não expõe contador direto; aproximação:
-  // Se resposta tem header 'x-retry-count' (não padrão), usa ele.
-  // Senão assume 1 (sem retry) ou defaultRetries+1 se erro.
+  // RetryClient não expõe contador direto; aproximação.
   return 1;
 }
 
