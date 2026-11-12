@@ -52,23 +52,29 @@ void main() {
   });
 
   testWidgets('envio com resposta ok atualiza a tabela de registros', (tester) async {
-    await AppStore.instance.saveConfig(const ConfigData(
-      cpf: '12345678901',
-      senha: 'segredo',
-      targetUrl: 'https://ponto.exemplo.com',
-    ));
-    AppStore.instance.clientFactory = () => MockClient((request) async {
-          if (request.method == 'GET') return http.Response('', 200);
-          return http.Response('registrado com sucesso', 200);
-        });
+    await tester.runAsync(() async {
+      await AppStore.instance.saveConfig(const ConfigData(
+        cpf: '12345678901',
+        senha: 'segredo',
+        targetUrl: 'https://ponto.exemplo.com',
+      ));
+      AppStore.instance.clientFactory = () => MockClient((request) async {
+            if (request.method == 'GET') return http.Response('', 200);
+            return http.Response('registrado com sucesso', 200);
+          });
+    });
 
     await tester.pumpWidget(
       const MaterialApp(home: DashboardPage(enableTicker: false)),
     );
-    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 50));
 
     await tester.tap(find.text('Enviar agora'));
-    await tester.pump(const Duration(milliseconds: 600));
+    // Deixa o I/O real (arquivos) concluir fora do relógio simulado.
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 500)),
+    );
+    await tester.pump();
 
     expect(find.text('200'), findsWidgets);
   });
