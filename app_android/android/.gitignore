@@ -1,0 +1,9 @@
+.dart_tool/
+.flutter-plugins
+*.iml
+.idea/
+local.properties
+.gradle/
+captures/
+key.properties
+*.jks
