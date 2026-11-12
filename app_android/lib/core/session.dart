@@ -131,8 +131,9 @@ class CookieJar {
       final cookie = _Cookie.parse(header, now);
       if (cookie == null) continue;
 
-      // Domain default = host da URL
-      final domain = cookie.domain.isNotEmpty ? cookie.domain.toLowerCase() : url.host.toLowerCase();
+      // Domain default = host da URL (sem ponto inicial)
+      final normalizedDomain = cookie.domain.toLowerCase().replaceFirst(RegExp(r'^\.'), '');
+      final domain = normalizedDomain.isNotEmpty ? normalizedDomain : url.host.toLowerCase();
       final path = cookie.path.isNotEmpty ? cookie.path : _defaultPath(url.path);
 
       final normalized = _Cookie(

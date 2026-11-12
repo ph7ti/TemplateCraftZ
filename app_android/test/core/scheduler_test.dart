@@ -8,6 +8,8 @@ import 'package:app_android/core/scheduler.dart';
 import 'package:app_android/core/models.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   group('parseTimes', () {
     test('string vazia retorna lista vazia', () {
       expect(parseTimes(''), isEmpty);

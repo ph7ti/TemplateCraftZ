@@ -5,10 +5,13 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import 'package:app_android/core/agenda.dart';
 import 'package:app_android/core/models.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   setUp(() {
     SharedPreferences.setMockInitialValues({});
   });
@@ -62,17 +65,29 @@ void main() {
 
   test('claimDue não mexe em agendamentos já fired ou error', () async {
     final now = DateTime(2026, 1, 20, 15, 0);
-    final s1 = await addSchedule(now.subtract(Duration(hours: 1))); // pending -> fired
-    await addSchedule(now.add(Duration(hours: 1))); // pending -> stays
-
-    // Marca manualmente um como fired
     final prefs = await SharedPreferences.getInstance();
-    final list = [s1.copyWith(status: 'fired', firedAt: now.subtract(Duration(days: 1))).toJson()];
-    await prefs.setString('nexus_agenda_v1', jsonEncode(list));
+
+    // Um agendamento já disparado e outro ainda pendente com horário passado
+    await prefs.setString('nexus_agenda_v1', jsonEncode([
+      Schedule(
+        id: 'fired-1',
+        dateTime: now.subtract(const Duration(hours: 2)),
+        createdAt: now.subtract(const Duration(days: 1)),
+        status: 'fired',
+        firedAt: now.subtract(const Duration(hours: 2)),
+      ).toJson(),
+      Schedule(
+        id: 'pending-1',
+        dateTime: now.subtract(const Duration(hours: 1)),
+        createdAt: now.subtract(const Duration(days: 1)),
+      ).toJson(),
+    ]));
 
     final claimed = await claimDue(now: now);
-    // Só o primeiro (pending passado) deve ser claimed
+
+    // Só o pendente deve ser reivindicado
     expect(claimed.length, 1);
+    expect(claimed.single.id, 'pending-1');
   });
 
   test('claimDue ignora status error', () async {

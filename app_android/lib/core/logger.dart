@@ -4,8 +4,10 @@
 
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:csv/csv.dart';
 import 'package:path_provider/path_provider.dart';
+
 import 'models.dart';
 
 class Logger {
@@ -13,28 +15,37 @@ class Logger {
   static final Logger instance = Logger._();
 
   Directory? _logDir;
-  bool _initialized = false;
 
-  Future<void> init() async {
-    if (_initialized) return;
-    final dir = await getApplicationDocumentsDirectory();
-    _logDir = Directory('${dir.path}/logs');
-    await _logDir!.create(recursive: true);
-    _initialized = true;
+  /// Diretório de logs (para testes/inspeção).
+  Directory? get logDir => _logDir;
+
+  /// Reseta o diretório em cache (usado em testes).
+  void reset() => _logDir = null;
+
+  Future<Directory> _ensureDir() async {
+    final cached = _logDir;
+    if (cached != null && cached.existsSync()) return cached;
+
+    final base = await getApplicationDocumentsDirectory();
+    final dir = Directory('${base.path}/logs');
+    if (!dir.existsSync()) {
+      await dir.create(recursive: true);
+    }
+    _logDir = dir;
+    return dir;
   }
 
   /// Grava um evento no CSV do mês atual.
   Future<void> log(LogEntry entry) async {
-    await init();
+    final dir = await _ensureDir();
     final now = DateTime.now();
     final filename = 'log_${now.year}_${now.month.toString().padLeft(2, '0')}.csv';
-    final file = File('${_logDir!.path}/$filename');
+    final file = File('${dir.path}/$filename');
 
     final fileExists = await file.exists();
     final sink = file.openWrite(mode: FileMode.append, encoding: utf8);
 
     if (!fileExists) {
-      // Escreve cabeçalho
       sink.write(const ListToCsvConverter().convert([LogEntry.csvHeaders]));
     }
 
@@ -45,10 +56,9 @@ class Logger {
 
   /// Lê logs (mais recentes primeiro), opcionalmente limitado.
   Future<List<LogEntry>> read({int? limit}) async {
-    await init();
-    if (!_logDir!.existsSync()) return [];
-
-    final files = _logDir!.listSync()
+    final dir = await _ensureDir();
+    final files = dir
+        .listSync()
         .whereType<File>()
         .where((f) => f.path.endsWith('.csv'))
         .toList()
@@ -57,32 +67,40 @@ class Logger {
     final rows = <List<dynamic>>[];
     for (final file in files) {
       final content = await file.readAsString();
+      if (content.trim().isEmpty) continue;
       final parsed = const CsvToListConverter(eol: '\n').convert(content, eol: '\n');
-      if (parsed.isNotEmpty) {
-        // Pula cabeçalho se presente
-        final start = parsed.first.length == LogEntry.csvHeaders.length &&
-                parsed.first[0] == 'timestamp_utc'
-            ? 1
-            : 0;
-        rows.addAll(parsed.skip(start));
-      }
+      if (parsed.isEmpty) continue;
+
+      final isHeader = parsed.first.isNotEmpty &&
+          parsed.first.first.toString() == LogEntry.csvHeaders.first;
+      rows.addAll(isHeader ? parsed.skip(1) : parsed);
     }
 
-    // Converte para LogEntry
-    final entries = rows.map((r) {
+    final entries = <LogEntry>[];
+    for (final r in rows) {
+      if (r.length < LogEntry.csvHeaders.length) continue;
       final map = <String, String>{};
-      for (var i = 0; i < LogEntry.csvHeaders.length && i < r.length; i++) {
+      for (var i = 0; i < LogEntry.csvHeaders.length; i++) {
         map[LogEntry.csvHeaders[i]] = r[i].toString();
       }
-      return LogEntry.fromMap(map);
-    }).toList();
+      entries.add(LogEntry.fromMap(map));
+    }
 
-    // Mais recentes primeiro
     entries.sort((a, b) => b.timestampUtc.compareTo(a.timestampUtc));
 
     if (limit != null && entries.length > limit) {
       return entries.take(limit).toList();
     }
     return entries;
+  }
+
+  /// Remove todos os CSVs de log.
+  Future<void> clear() async {
+    final dir = await _ensureDir();
+    for (final f in dir.listSync().whereType<File>()) {
+      if (f.path.endsWith('.csv')) {
+        await f.delete();
+      }
+    }
   }
 }

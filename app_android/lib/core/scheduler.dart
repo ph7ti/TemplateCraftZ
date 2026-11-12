@@ -93,7 +93,9 @@ bool alreadyFiredToday(SharedPreferences prefs, {DateTime? now}) {
 /// Calcula o próximo disparo e verifica se é "agora" (dentro de uma janela de tolerância).
 /// Útil para o loop do worker.
 ///
-/// Retorna o DateTime do disparo se for agora (dentro de [tolerance]), senão null.
+/// [now] referência temporal (padrão: DateTime.now()).
+/// Retorna o DateTime do disparo se estiver dentro de [tolerance] (para frente ou
+/// para trás) e ainda não tiver disparado hoje, senão null.
 DateTime? checkAndGetDueRun({
   required List<DailyTime> times,
   required Set<DateTime> holidays,
@@ -101,13 +103,25 @@ DateTime? checkAndGetDueRun({
   DateTime? now,
   Duration tolerance = const Duration(minutes: 1),
 }) {
-  final next = nextRun(times, now: now, holidays: holidays);
-  if (next == null) return null;
-
   final reference = now ?? DateTime.now();
-  final diff = next.difference(reference).abs();
-  if (diff <= tolerance && !alreadyFiredToday(prefs, now: reference)) {
-    return next;
+
+  // Considera cada horário do dia de referência, não apenas o "próximo",
+  // para que o disparo seja detectado quando o instante atual já passou
+  // do horário agendado por poucos segundos.
+  for (final t in times) {
+    final candidate = DateTime(
+      reference.year,
+      reference.month,
+      reference.day,
+      t.hour,
+      t.minute,
+    );
+    final diff = reference.difference(candidate).abs();
+    if (diff <= tolerance) {
+      if (alreadyFiredToday(prefs, now: reference)) return null;
+      return candidate;
+    }
   }
+
   return null;
 }

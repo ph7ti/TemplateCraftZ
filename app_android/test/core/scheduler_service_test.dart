@@ -8,6 +8,8 @@ import 'package:app_android/core/models.dart';
 import 'package:app_android/core/scheduler.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   group('checkAndGetDueRun', () {
     late SharedPreferences prefs;
     final times = [DailyTime(9, 0), DailyTime(13, 0)];
