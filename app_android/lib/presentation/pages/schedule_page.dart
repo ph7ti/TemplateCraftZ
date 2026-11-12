@@ -67,7 +67,7 @@ class _SchedulePageState extends State<SchedulePage> {
     });
 
     // Simula o agendamento: apenas espera e executa
-    // Em produção, isso usaria workmanager ou alarm manager
+    // Em produção, isso usaria o serviço de background (flutter_background_service)
     await Future.delayed(Duration(minutes: minutes));
 
     if (!mounted) return;

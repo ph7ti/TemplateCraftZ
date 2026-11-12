@@ -1,241 +1,251 @@
 // lib/core/scheduler_service.dart
 // Serviço de agendamento em background (recorrente diária + one-shot).
-// Usa workmanager para execução confiável em background no Android.
+// Usa flutter_background_service (foreground service Android) em vez de workmanager,
+// que aplica a v1 embedding removida no Flutter atual.
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui';
+
+import 'package:flutter_background_service/flutter_background_service.dart';
 import 'package:http/http.dart' as http;
-import 'package:workmanager/workmanager.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'config.dart';
-import 'post_core.dart';
-import 'session.dart';
-import 'logger.dart';
+
 import 'agenda.dart';
-import 'scheduler.dart';
+import 'config.dart';
+import 'logger.dart';
 import 'models.dart';
+import 'post_core.dart';
+import 'scheduler.dart';
+import 'session.dart';
 
-/// Nome da tarefa periódica do WorkManager.
-const String _kPeriodicTaskName = 'nexus_periodic_check';
+/// Intervalo entre verificações no serviço de background.
+const Duration kCheckInterval = Duration(minutes: 1);
 
-/// Intervalo mínimo do WorkManager (15 min).
-const Duration _kPeriodicInterval = Duration(minutes: 15);
+/// ID do canal de notificação do serviço.
+const String kNotificationChannelId = 'nexus_background';
 
-/// Inicializa o WorkManager e registra a tarefa periódica.
+/// ID da notificação persistente.
+const int kNotificationId = 888;
+
+/// Inicializa e (opcionalmente) inicia o serviço de background.
 /// Deve ser chamado no `main()` antes de `runApp()`.
-Future<void> initializeSchedulerService() async {
-  await Workmanager().initialize(
-    callbackDispatcher,
-    isInDebugMode: false,
-  );
+Future<void> initializeSchedulerService({bool autoStart = true}) async {
+  final service = FlutterBackgroundService();
 
-  // Registra tarefa periódica (roda a cada 15 min mínimos)
-  await Workmanager().registerPeriodicTask(
-    _kPeriodicTaskName,
-    _kPeriodicTaskName,
-    frequency: _kPeriodicInterval,
-    constraints: Constraints(
-      networkType: NetworkType.connected,
-      requiresBatteryNotLow: true,
+  await service.configure(
+    androidConfiguration: AndroidConfiguration(
+      onStart: nexusServiceOnStart,
+      autoStart: autoStart,
+      isForegroundMode: true,
+      notificationChannelId: kNotificationChannelId,
+      initialNotificationTitle: 'Nexus Ponto',
+      initialNotificationContent: 'Monitorando agendamentos',
+      foregroundServiceNotificationId: kNotificationId,
     ),
-    backoffPolicy: BackoffPolicy.exponential,
+    iosConfiguration: IosConfiguration(
+      autoStart: false,
+      onForeground: nexusServiceOnStart,
+      onBackground: nexusServiceOnBackground,
+    ),
   );
+
+  if (autoStart) {
+    await service.startService();
+  }
 }
 
-/// Callback do WorkManager (roda em isolate separado).
-/// Precisa ser função top-level ou static.
+/// Callback iOS para modo background.
 @pragma('vm:entry-point')
-void callbackDispatcher() {
-  Workmanager().executeTask((task, inputData) async {
-    switch (task) {
-      case _kPeriodicTaskName:
-        await _runPeriodicCheck();
-        return true;
-      default:
-        return false;
-    }
-  });
+Future<bool> nexusServiceOnBackground(ServiceInstance service) async {
+  DartPluginRegistrant.ensureInitialized();
+  return true;
 }
 
-/// Executa verificação periódica: agenda recorrente + one-shot.
-Future<void> _runPeriodicCheck() async {
-  // 1. Carrega configuração
-  final configService = ConfigService.instance;
-  final config = await configService.load();
+/// Callback executado dentro do isolate do serviço.
+@pragma('vm:entry-point')
+void nexusServiceOnStart(ServiceInstance service) async {
+  DartPluginRegistrant.ensureInitialized();
+
+  if (service is AndroidServiceInstance) {
+    service.on('stop').listen((_) async {
+      await service.stopSelf();
+    });
+  }
+
+  // Primeira verificação imediata e depois a cada [kCheckInterval].
+  await runDueCheck();
+  Timer.periodic(kCheckInterval, (_) => runDueCheck());
+}
+
+/// Verifica agendamentos devidos e executa o batimento. Retorna quantos disparos ocorreram.
+Future<int> runDueCheck({DateTime? now}) async {
+  final reference = now ?? DateTime.now();
+  final config = await ConfigService.instance.load();
 
   if (!config.isValidForExecution) {
-    // Não configurado — apenas registra log e sai
-    await Logger.instance.log(LogEntry(
-      timestampUtc: DateTime.now().toUtc().toIso8601String(),
-      localTime: DateTime.now().toIso8601String(),
-      status: 'skip',
-      outcome: 'not_configured',
-      message: 'Configuração incompleta, verificação pulada',
-      attempts: '0',
-      webhookOk: 'false',
-    ));
-    return;
+    return 0;
   }
 
-  // 2. Cria HTTP client com cookie jar compartilhado
-  final cookieJar = CookieJar();
-  final client = createBrowserClient(
-    baseUrl: config.targetUrl,
-    cookieJar: cookieJar,
-  );
-
-  // 3. Verifica agenda recorrente (dias úteis + feriados)
+  var fired = 0;
   final prefs = await SharedPreferences.getInstance();
-  final times = config.parsedScheduleTimes;
-  final holidays = config.parsedHolidays;
 
-  final dueRecurring = checkAndGetDueRun(
-    times: times,
-    holidays: holidays,
+  // 1. Agenda recorrente diária
+  final hours = config.parsedScheduleTimes;
+  final due = checkAndGetDueRun(
+    times: hours,
+    holidays: config.parsedHolidays,
     prefs: prefs,
-    tolerance: const Duration(minutes: 2), // janela de 2 min
+    now: reference,
+    tolerance: const Duration(minutes: 2),
   );
 
-  if (dueRecurring != null) {
-    // Dispara batimento recorrente
+  if (due != null) {
     await _executeAndLog(
       config: config,
-      client: client,
-      cookieJar: cookieJar,
       operation: 'recurring',
-      scheduledAt: dueRecurring,
+      scheduledAt: due,
     );
-    // Marca como disparado hoje
-    await saveLastRun(prefs, dueRecurring);
+    await saveLastRun(prefs, due);
+    fired++;
   }
 
-  // 4. Verifica agendamentos one-shot (claimDue)
-  final claimed = await claimDue(now: DateTime.now());
+  // 2. Agendamentos one-shot
+  final claimed = await claimDue(now: reference);
   for (final schedule in claimed) {
     await _executeAndLog(
       config: config,
-      client: client,
-      cookieJar: cookieJar,
       operation: 'one_shot',
       scheduledAt: schedule.dateTime,
       scheduleId: schedule.id,
     );
+    fired++;
   }
 
-  client.close();
+  return fired;
 }
 
-/// Executa o fluxo de batimento e registra log + webhook.
+/// Executa o batimento e grava log (+ webhook, se configurado).
 Future<void> _executeAndLog({
   required ConfigData config,
-  required http.Client client,
-  required CookieJar cookieJar,
   required String operation,
   required DateTime scheduledAt,
   String? scheduleId,
 }) async {
-  final startTime = DateTime.now();
+  final startedAt = DateTime.now();
+  final cookieJar = CookieJar();
+  final client = createBrowserClient(baseUrl: config.targetUrl, cookieJar: cookieJar);
 
-  // Executa POST
-  final result = await executarPost(
-    config: config,
-    client: client,
-    onProgress: (stage) {
-      // Log de progresso opcional (pode ser enviado para UI via stream se app estiver aberto)
-    },
-  );
+  ApiResult result;
+  try {
+    result = await executarPost(config: config, client: client);
+  } finally {
+    client.close();
+  }
 
-  final endTime = DateTime.now();
-  final elapsed = endTime.difference(startTime).inMilliseconds;
+  final elapsed = DateTime.now().difference(startedAt).inMilliseconds;
 
-  // Registra log local
-  final logEntry = LogEntry(
-    timestampUtc: startTime.toUtc().toIso8601String(),
-    localTime: startTime.toIso8601String(),
+  await Logger.instance.log(LogEntry(
+    timestampUtc: startedAt.toUtc().toIso8601String(),
+    localTime: startedAt.toIso8601String(),
     status: result.ok ? 'ok' : 'falha',
     outcome: result.ok ? 'success' : 'failure',
-    message: '${result.body} (${elapsed}ms)',
+    message: '[$operation] ${result.body} (${elapsed}ms)',
     attempts: '1',
     webhookOk: 'false',
-  );
-  await Logger.instance.log(logEntry);
+  ));
 
-  // Envia webhook se configurado
-  if (config.webhookUrl.isNotEmpty) {
-    final webhookOk = await _sendWebhook(
-      url: config.webhookUrl,
-      result: result,
-      config: config,
-      operation: operation,
-      scheduleId: scheduleId,
-    );
-    // Atualiza última entrada de log com webhook status (simplificado: re-lê e re-escreve?)
-    // Para MVP, apenas loga separadamente
-    await Logger.instance.log(LogEntry(
-      timestampUtc: DateTime.now().toUtc().toIso8601String(),
-      localTime: DateTime.now().toIso8601String(),
-      status: 'webhook',
-      outcome: webhookOk ? 'success' : 'failure',
-      message: webhookOk ? 'Webhook entregue' : 'Falha no webhook',
-      attempts: '1',
-      webhookOk: webhookOk.toString(),
-    ));
-  }
+  if (config.webhookUrl.isEmpty) return;
+
+  final webhookOk = await sendWebhook(
+    url: config.webhookUrl,
+    result: result,
+    config: config,
+    operation: operation,
+    scheduleId: scheduleId,
+  );
+
+  await Logger.instance.log(LogEntry(
+    timestampUtc: DateTime.now().toUtc().toIso8601String(),
+    localTime: DateTime.now().toIso8601String(),
+    status: 'webhook',
+    outcome: webhookOk ? 'success' : 'failure',
+    message: webhookOk ? 'Webhook entregue' : 'Falha no webhook',
+    attempts: '1',
+    webhookOk: webhookOk.toString(),
+  ));
 }
 
-/// Envia webhook (Adaptive Card) — port de send_webhook.py.
-Future<bool> _sendWebhook({
+/// Envia Adaptive Card para o Power Automate/Teams.
+Future<bool> sendWebhook({
   required String url,
   required ApiResult result,
   required ConfigData config,
   required String operation,
   String? scheduleId,
 }) async {
-  try {
-    final client = http.Client();
-    final maskedCpf = _maskCpf(config.cpf);
-    final now = DateTime.now();
-    final timeStr = '${now.day.toString().padLeft(2, '0')}/${now.month.toString().padLeft(2, '0')}/${now.year} '
-        '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}:${now.second.toString().padLeft(2, '0')}';
+  final now = DateTime.now();
+  final timeStr = '${_two(now.day)}/${_two(now.month)}/${now.year} '
+      '${_two(now.hour)}:${_two(now.minute)}:${_two(now.second)}';
 
-    final card = {
-      'type': 'AdaptiveCard',
-      '\$schema': 'http://adaptivecards.io/schemas/adaptive-card.json',
-      'version': '1.5',
-      'body': [
-        {'type': 'TextBlock', 'text': 'Nexus | Ponto Digital', 'weight': 'Bolder', 'size': 'Medium'},
-        {'type': 'TextBlock', 'text': timeStr, 'isSubtle': true, 'spacing': 'Small'},
-        {'type': 'FactSet', 'facts': [
-          {'title': 'Status', 'value': result.ok ? '✅ Sucesso' : '❌ Falha'},
+  final card = {
+    'type': 'AdaptiveCard',
+    r'$schema': 'http://adaptivecards.io/schemas/adaptive-card.json',
+    'version': '1.5',
+    'body': [
+      {
+        'type': 'TextBlock',
+        'text': 'Nexus | Ponto Digital',
+        'weight': 'Bolder',
+        'size': 'Medium',
+      },
+      {'type': 'TextBlock', 'text': timeStr, 'isSubtle': true, 'spacing': 'Small'},
+      {
+        'type': 'FactSet',
+        'facts': [
+          {'title': 'Status', 'value': result.ok ? 'Sucesso' : 'Falha'},
           {'title': 'Operação', 'value': operation},
           if (scheduleId != null) {'title': 'Agendamento', 'value': scheduleId},
-          {'title': 'CPF', 'value': maskedCpf},
-          {'title': 'Mensagem', 'value': result.body.length > 200 ? '${result.body.substring(0, 200)}…' : result.body},
-        ]},
-      ],
-    };
+          {'title': 'CPF', 'value': maskCpf(config.cpf)},
+          {'title': 'Mensagem', 'value': _truncate(result.body, 200)},
+        ],
+      },
+    ],
+  };
 
-    final payload = {
-      'attachments': [
-        {'contentType': 'application/vnd.microsoft.card.adaptive', 'content': card},
-      ],
-    };
+  final payload = {
+    'attachments': [
+      {
+        'contentType': 'application/vnd.microsoft.card.adaptive',
+        'content': card,
+      },
+    ],
+  };
 
-    final resp = await client.post(
-      Uri.parse(url),
-      headers: {'Content-Type': 'application/json; charset=utf-8'},
-      body: jsonEncode(payload),
-    ).timeout(const Duration(seconds: 30));
-
-    client.close();
+  final client = http.Client();
+  try {
+    final resp = await client
+        .post(
+          Uri.parse(url),
+          headers: const {'Content-Type': 'application/json; charset=utf-8'},
+          body: jsonEncode(payload),
+        )
+        .timeout(const Duration(seconds: 30));
     return resp.statusCode >= 200 && resp.statusCode < 300;
   } catch (_) {
     return false;
+  } finally {
+    client.close();
   }
 }
 
-String _maskCpf(String cpf) {
+/// Mascara o CPF mantendo os três primeiros dígitos.
+String maskCpf(String cpf) {
   final digits = cpf.replaceAll(RegExp(r'\D'), '');
   if (digits.length <= 3) return '*' * digits.length;
   return '${digits.substring(0, 3)}${'*' * (digits.length - 3)}';
 }
+
+String _two(int v) => v.toString().padLeft(2, '0');
+
+String _truncate(String s, int max) => s.length > max ? '${s.substring(0, max)}…' : s;
