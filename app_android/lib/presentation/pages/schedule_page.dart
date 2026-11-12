@@ -1,10 +1,10 @@
 // lib/presentation/pages/schedule_page.dart
 // Tela para agendamento one-shot em minutos (equivalente a --delay no CLI).
 
-import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import 'package:http/http.dart' as http;
 import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 
 import '../../core/config.dart';
 import '../../core/post_core.dart';

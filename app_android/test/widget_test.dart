@@ -1,8 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:app_android/main.dart';
-import 'package:app_android/core/config.dart';
-import 'package:app_android/core/models.dart';
 
 void main() {
   testWidgets('tela inicial mostra o título e aviso de configuração', (tester) async {

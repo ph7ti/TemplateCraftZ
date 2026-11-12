@@ -261,25 +261,22 @@ class _ConfigPageState extends State<ConfigPage> {
             _TextField(
               controller: _captchaPathController,
               label: 'Caminho do Captcha',
-              initialValue: '/captcha.asp',
             ),
             _TextField(
               controller: _loginPathController,
               label: 'Caminho do Login',
-              initialValue: '/default.asp',
             ),
             Row(
               children: [
-                Expanded(child: _TextField(controller: _localCodeController, label: 'Código Local', initialValue: '5469')),
+                Expanded(child: _TextField(controller: _localCodeController, label: 'Código Local')),
                 const SizedBox(width: 12),
-                Expanded(child: _TextField(controller: _fieldCodeController, label: 'Código Campo', initialValue: '2')),
+                Expanded(child: _TextField(controller: _fieldCodeController, label: 'Código Campo')),
               ],
             ),
             const SizedBox(height: 12),
             _TextField(
               controller: _actionCodeController,
               label: 'Código da Ação',
-              initialValue: '1',
             ),
 
             const SizedBox(height: 24),
@@ -340,7 +337,6 @@ class _TextField extends StatelessWidget {
     required this.controller,
     required this.label,
     this.hint,
-    this.initialValue,
     this.obscureText = false,
     this.keyboardType,
     this.suffixIcon,
@@ -350,7 +346,6 @@ class _TextField extends StatelessWidget {
   final TextEditingController controller;
   final String label;
   final String? hint;
-  final String? initialValue;
   final bool obscureText;
   final TextInputType? keyboardType;
   final Widget? suffixIcon;
@@ -369,7 +364,6 @@ class _TextField extends StatelessWidget {
         ),
         obscureText: obscureText,
         keyboardType: keyboardType,
-        initialValue: initialValue,
         validator: validator,
       ),
     );

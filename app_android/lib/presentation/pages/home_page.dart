@@ -1,16 +1,15 @@
 // lib/presentation/pages/home_page.dart
 // Tela principal — substitui a GUI do Python (CustomTkinter).
 
-import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import 'package:http/http.dart' as http;
 import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 
 import '../../core/config.dart';
 import '../../core/post_core.dart';
 import '../../core/session.dart';
 import '../../core/logger.dart';
-import '../../core/scheduler_service.dart';
 import '../../core/models.dart';
 import '../widgets/status_card.dart';
 import '../widgets/action_button.dart';

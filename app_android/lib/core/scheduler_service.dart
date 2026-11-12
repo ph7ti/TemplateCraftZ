@@ -146,7 +146,7 @@ Future<void> _executeAndLog({
   );
 
   final endTime = DateTime.now();
-  final duration = endTime.difference(startTime).inMilliseconds;
+  final elapsed = endTime.difference(startTime).inMilliseconds;
 
   // Registra log local
   final logEntry = LogEntry(
@@ -154,9 +154,9 @@ Future<void> _executeAndLog({
     localTime: startTime.toIso8601String(),
     status: result.ok ? 'ok' : 'falha',
     outcome: result.ok ? 'success' : 'failure',
-    message: result.body,
-    attempts: '1', // http_retry não expõe contador
-    webhookOk: 'false', // será atualizado se webhook enviado
+    message: '${result.body} (${elapsed}ms)',
+    attempts: '1',
+    webhookOk: 'false',
   );
   await Logger.instance.log(logEntry);
 

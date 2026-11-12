@@ -6,7 +6,6 @@ import 'package:intl/intl.dart';
 
 import '../../core/logger.dart';
 import '../../core/models.dart';
-import '../widgets/action_button.dart';
 
 class LogsPage extends StatefulWidget {
   const LogsPage({super.key});

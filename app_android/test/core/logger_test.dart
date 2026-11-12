@@ -2,18 +2,20 @@
 // Testes para logger.dart
 
 import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
-import 'package:plugin_platform_interface/plugin_platform_interface.dart';
+
 import 'package:app_android/core/logger.dart';
 import 'package:app_android/core/models.dart';
 
 class MockPathProvider extends PathProviderPlatform {
-  final Directory tempDir;
   MockPathProvider(this.tempDir);
 
+  final Directory tempDir;
+
   @override
-  Future<Directory> getApplicationDocumentsDirectory() async => tempDir;
+  Future<Directory?> getApplicationDocumentsDirectory() async => tempDir;
 }
 
 void main() {
@@ -123,7 +125,7 @@ void main() {
 
 class _OriginalPathProvider extends PathProviderPlatform {
   @override
-  Future<Directory> getApplicationDocumentsDirectory() async {
+  Future<Directory?> getApplicationDocumentsDirectory() async {
     throw UnimplementedError();
   }
 }

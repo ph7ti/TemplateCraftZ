@@ -1,6 +1,8 @@
 // lib/core/scheduler.dart
 // Port direto de core/scheduler.py — agenda recorrente diária (dias úteis + feriados).
 
+import 'package:shared_preferences/shared_preferences.dart';
+
 import 'models.dart';
 
 /// Calcula o próximo horário de disparo em dia útil, pulando fins de semana e feriados.

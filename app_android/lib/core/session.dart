@@ -3,7 +3,6 @@
 // Usa RetryClient embutido no package:http (v1.x) — substitui http_retry descontinuado.
 
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:http/retry.dart';
@@ -132,8 +131,8 @@ class CookieJar {
       if (cookie == null) continue;
 
       // Domain default = host da URL
-      final domain = (cookie.domain ?? url.host).toLowerCase();
-      final path = cookie.path ?? _defaultPath(url.path);
+      final domain = cookie.domain.isNotEmpty ? cookie.domain.toLowerCase() : url.host.toLowerCase();
+      final path = cookie.path;
 
       final normalized = _Cookie(
         name: cookie.name,
@@ -246,8 +245,7 @@ class _Cookie {
 
   static DateTime _parseHttpDate(String s) {
     // Ex.: "Wed, 21 Oct 2015 07:28:00 GMT"
-    // Implementação simplificada; para produção usar package `http_date`.
-    return DateTime.parse(s); // fallback, pode falhar
+    return DateTime.parse(s);
   }
 }
 

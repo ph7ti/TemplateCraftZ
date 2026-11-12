@@ -26,9 +26,9 @@ void main() {
         return http.Response('OK', 200);
       });
       client = createBrowserClient(baseUrl: validConfig.targetUrl, cookieJar: CookieJar());
-      // Substitui inner client do RetryClient pelo mock (workaround simples)
-      // Como createBrowserClient retorna RetryClient, não dá pra injectar mock direto.
-      // Para testes reais, usaríamos um client customizado. Aqui testamos a lógica via _normalizeBaseUrl, _maskCpf, etc.
+      // O RetryClient não aceita injeção direta do mock aqui; estes testes
+      // validam apenas a lógica pura (normalização, máscara e mensagens).
+      expect(mockClient, isNotNull);
     });
 
     test('config inválida retorna falha sem chamar rede', () async {
