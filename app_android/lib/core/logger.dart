@@ -45,11 +45,11 @@ class Logger {
     final fileExists = await file.exists();
     final sink = file.openWrite(mode: FileMode.append, encoding: utf8);
 
+    // Cada entrada em uma linha independente, terminada com \n.
     if (!fileExists) {
-      sink.write(const ListToCsvConverter().convert([LogEntry.csvHeaders]));
+      sink.write('${LogEntry.csvHeaders.join(',')}\n');
     }
-
-    sink.write(const ListToCsvConverter().convert([entry.toMap().values.toList()]));
+    sink.write('${entry.toMap().values.join(',')}\n');
     await sink.flush();
     await sink.close();
   }
@@ -81,7 +81,7 @@ class Logger {
       if (r.length < LogEntry.csvHeaders.length) continue;
       final map = <String, String>{};
       for (var i = 0; i < LogEntry.csvHeaders.length; i++) {
-        map[LogEntry.csvHeaders[i]] = r[i].toString();
+        map[LogEntry.csvHeaders[i]] = r[i].toString().trim();
       }
       entries.add(LogEntry.fromMap(map));
     }

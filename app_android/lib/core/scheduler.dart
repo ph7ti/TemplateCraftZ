@@ -26,7 +26,7 @@ DateTime? nextRun(
   for (var offset = 0; offset < 366; offset++) {
     final day = reference.add(Duration(days: offset));
 
-    if (!_isBusinessDay(day, holidaySet)) continue;
+    if (!isBusinessDay(day, holidaySet)) continue;
 
     for (final t in times) {
       final candidate = DateTime(day.year, day.month, day.day, t.hour, t.minute);
@@ -41,13 +41,10 @@ DateTime? nextRun(
 
 /// True se [day] é dia útil (segunda a sexta) e não está em [holidays].
 /// Equivalente a `is_business_day` no Python.
-bool _isBusinessDay(DateTime day, Set<DateTime> holidays) {
-  // weekday: 1=Mon ... 7=Sun (Dart) vs 0=Mon ... 6=Sun (Python)
-  // Em Dart: DateTime.monday=1 ... DateTime.friday=5, saturday=6, sunday=7
-  final isWeekday = day.weekday >= 1 && day.weekday <= 5;
+bool isBusinessDay(DateTime day, Set<DateTime> holidays) {
+  final isWeekday = day.weekday >= DateTime.monday && day.weekday <= DateTime.friday;
   final dateOnly = DateTime(day.year, day.month, day.day);
-  final isHoliday = holidays.contains(dateOnly);
-  return isWeekday && !isHoliday;
+  return isWeekday && !holidays.contains(dateOnly);
 }
 
 /// Parseia string '08:45,13:00,14:20,18:00' -> lista ordenada e deduplicada de DailyTime.
@@ -95,7 +92,7 @@ bool alreadyFiredToday(SharedPreferences prefs, {DateTime? now}) {
 ///
 /// [now] referência temporal (padrão: DateTime.now()).
 /// Retorna o DateTime do disparo se estiver dentro de [tolerance] (para frente ou
-/// para trás) e ainda não tiver disparado hoje, senão null.
+/// para trás), em dia útil, e ainda não tiver disparado hoje, senão null.
 DateTime? checkAndGetDueRun({
   required List<DailyTime> times,
   required Set<DateTime> holidays,
@@ -104,6 +101,9 @@ DateTime? checkAndGetDueRun({
   Duration tolerance = const Duration(minutes: 1),
 }) {
   final reference = now ?? DateTime.now();
+
+  // Só dispara em dia útil (segunda a sexta, fora dos feriados).
+  if (!isBusinessDay(reference, holidays)) return null;
 
   // Considera cada horário do dia de referência, não apenas o "próximo",
   // para que o disparo seja detectado quando o instante atual já passou
