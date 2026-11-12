@@ -1,13 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
+import 'package:app_android/core/models.dart';
 import 'package:app_android/core/store.dart';
 import 'package:app_android/main.dart';
 import 'package:app_android/presentation/pages/dashboard_page.dart';
 
 void main() {
+  setUp(() {
+    AppStore.instance.clientFactory = http.Client.new;
+  });
+
   testWidgets('painel mostra as três seções do app web', (tester) async {
-    await tester.pumpWidget(const NexusApp());
+    await tester.pumpWidget(
+      const MaterialApp(home: DashboardPage(enableTicker: false)),
+    );
     await tester.pump(const Duration(milliseconds: 200));
 
     expect(find.text('Nexus | Ponto Digital'), findsOneWidget);
@@ -16,17 +25,20 @@ void main() {
     expect(find.text('Últimos registros'), findsOneWidget);
   });
 
-  testWidgets('painel mostra os botões principais', (tester) async {
-    await tester.pumpWidget(const MaterialApp(home: DashboardPage()));
+  testWidgets('app inicia direto no painel', (tester) async {
+    await tester.pumpWidget(const NexusApp());
     await tester.pump(const Duration(milliseconds: 200));
 
+    expect(find.text('Nexus | Ponto Digital'), findsOneWidget);
     expect(find.text('Enviar agora'), findsOneWidget);
     expect(find.text('Dry-run'), findsOneWidget);
     expect(find.text('Atualizar logs'), findsOneWidget);
   });
 
   testWidgets('validação de minutos inválidos', (tester) async {
-    await tester.pumpWidget(const MaterialApp(home: DashboardPage()));
+    await tester.pumpWidget(
+      const MaterialApp(home: DashboardPage(enableTicker: false)),
+    );
     await tester.pump(const Duration(milliseconds: 200));
 
     await tester.enterText(find.byType(TextField).first, '0');
@@ -36,9 +48,25 @@ void main() {
     expect(find.textContaining('maior que zero'), findsWidgets);
   });
 
-  test('envio sem configuração devolve erro de configuração', () async {
-    // Estado de arquivo puro, sem UI: evita depender do snackbar no teste.
-    final message = await AppStore.instance.submit();
-    expect(message, contains('incompleta'));
+  testWidgets('envio com resposta ok atualiza a tabela de registros', (tester) async {
+    await AppStore.instance.saveConfig(const ConfigData(
+      cpf: '12345678901',
+      senha: 'segredo',
+      targetUrl: 'https://ponto.exemplo.com',
+    ));
+    AppStore.instance.clientFactory = () => MockClient((request) async {
+          if (request.method == 'GET') return http.Response('', 200);
+          return http.Response('registrado com sucesso', 200);
+        });
+
+    await tester.pumpWidget(
+      const MaterialApp(home: DashboardPage(enableTicker: false)),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+
+    await tester.tap(find.text('Enviar agora'));
+    await tester.pump(const Duration(milliseconds: 600));
+
+    expect(find.text('200'), findsWidgets);
   });
 }

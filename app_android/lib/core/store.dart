@@ -1,18 +1,23 @@
 // lib/core/store.dart
-// Estado da aplicação baseado em arquivos locais: nenhuma dependência de
-// plugin nativo, para eliminar a chance de crash no boot.
+// Estado da aplicação em arquivos locais + execução do batimento.
+// Nenhum plugin nativo: além de dart:io, só package:http (Dart puro).
 
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:http/http.dart' as http;
+
 import 'models.dart';
+import 'post_core.dart';
+import 'scheduler.dart';
 
 class AppStore {
   AppStore._();
   static final AppStore instance = AppStore._();
 
-  /// Diretório base para os arquivos locais.
-  /// Padrão: `<tmp>/nexus` (sempre gravável no Android).
+  /// Fábrica de clientes HTTP; substituível em testes.
+  http.Client Function() clientFactory = http.Client.new;
+
   Future<Directory> _dir() async {
     final dir = Directory('${Directory.systemTemp.path}/nexus');
     if (!dir.existsSync()) {
@@ -46,16 +51,11 @@ class AppStore {
 
   // ------------------------- Logs -------------------------
 
-  Future<File> _logFile() async {
-    final now = DateTime.now();
-    return _file('log_${now.year}_${now.month.toString().padLeft(2, '0')}.csv');
-  }
-
   Future<void> appendLog(LogEntry entry) async {
-    final file = await _logFile();
-    final exists = file.existsSync();
+    final now = DateTime.now();
+    final file = await _file('log_${now.year}_${now.month.toString().padLeft(2, '0')}.csv');
     final buffer = StringBuffer();
-    if (!exists) {
+    if (!file.existsSync()) {
       buffer.writeln(LogEntry.csvHeaders.join(','));
     }
     buffer.writeln(entry.toMap().values.join(','));
@@ -73,8 +73,7 @@ class AppStore {
 
     final entries = <LogEntry>[];
     for (final file in files) {
-      final lines = await file.readAsLines();
-      for (final line in lines) {
+      for (final line in await file.readAsLines()) {
         if (line.trim().isEmpty) continue;
         if (line.startsWith('timestamp_utc')) continue;
         final cells = line.split(',');
@@ -103,9 +102,7 @@ class AppStore {
     if (!file.existsSync()) return [];
     try {
       final list = jsonDecode(await file.readAsString()) as List<dynamic>;
-      return list
-          .map((e) => Schedule.fromJson(e as Map<String, dynamic>))
-          .toList();
+      return list.map((e) => Schedule.fromJson(e as Map<String, dynamic>)).toList();
     } catch (_) {
       return [];
     }
@@ -164,57 +161,148 @@ class AppStore {
 
   // ------------------------- Execução -------------------------
 
-  /// Executa o batimento (ou simula, com [dryRun]).
-  /// Devolve uma mensagem pronta para exibir.
-  Future<String> submit({bool dryRun = false}) async {
+  /// Executa o batimento (ou apenas simula, com [dryRun]).
+  /// Devolve uma mensagem pronta para exibir na tela.
+  Future<String> submit({
+    bool dryRun = false,
+    void Function(String stage)? onStage,
+  }) async {
     final config = await loadConfig();
-    final now = DateTime.now();
 
     if (!config.isValidForExecution) {
-      final entry = LogEntry(
-        timestampUtc: now.toUtc().toIso8601String(),
-        localTime: now.toIso8601String(),
-        status: 'falha',
-        outcome: 'failure',
-        message: 'Configuração incompleta: CPF, SENHA e URL são obrigatórios.',
-        attempts: '0',
-        webhookOk: 'false',
-      );
-      await appendLog(entry);
-      return entry.message;
+      return _logFailure('Configuração incompleta: CPF, SENHA e URL são obrigatórios.');
     }
 
     if (dryRun) {
-      final summary = 'CPF ${_mask(config.cpf)} · ${config.targetUrl}'
+      final summary = 'CPF ${maskCpf(config.cpf)} · ${config.targetUrl}'
           '${config.schedule.isNotEmpty ? ' · agenda ${config.schedule}' : ''}';
-      await appendLog(LogEntry(
-        timestampUtc: now.toUtc().toIso8601String(),
-        localTime: now.toIso8601String(),
+      await _log(
         status: 'dry-run',
         outcome: 'skipped',
         message: summary,
-        attempts: '0',
-        webhookOk: 'false',
-      ));
+        attempts: 0,
+      );
       return 'Dry-run: $summary (nenhuma requisição enviada)';
     }
 
-    final entry = LogEntry(
-      timestampUtc: now.toUtc().toIso8601String(),
-      localTime: now.toIso8601String(),
-      status: 'pendente',
-      outcome: 'pending',
-      message: 'Requisição HTTP ainda não implementada nesta versão.',
-      attempts: '0',
-      webhookOk: 'false',
-    );
-    await appendLog(entry);
-    return entry.message;
+    final client = clientFactory();
+    try {
+      final outcome = await executarPost(
+        config: config,
+        client: client,
+        onStage: onStage,
+      );
+      await _log(
+        status: outcome.status,
+        outcome: outcome.result.ok ? 'success' : 'failure',
+        message: outcome.message,
+        attempts: outcome.attempts,
+      );
+      return outcome.result.ok
+          ? 'Sucesso: ${outcome.message} (HTTP ${outcome.status})'
+          : 'Falha: ${outcome.message}'
+              '${outcome.status.isEmpty ? '' : ' (HTTP ${outcome.status})'}';
+    } finally {
+      client.close();
+    }
   }
 
-  String _mask(String value) {
-    final v = value.replaceAll(RegExp(r'\D'), '');
-    if (v.length <= 3) return '*' * v.length;
-    return '${v.substring(0, 3)}${'*' * (v.length - 3)}';
+  /// Dispara agendamentos vencidos e a agenda recorrente.
+  /// Retorna quantas execuções ocorreram.
+  Future<int> runDueCheck({DateTime? now}) async {
+    final reference = now ?? DateTime.now();
+    final config = await loadConfig();
+    if (!config.isValidForExecution) return 0;
+
+    var fired = 0;
+
+    // Agenda recorrente (dias úteis, dentro da tolerância de 2 minutos).
+    final times = DailyTime.parse(config.schedule);
+    final holidays = Holiday.parse(config.holidays);
+    if (times.isNotEmpty && isBusinessDay(reference, holidays)) {
+      final lastRun = await _lastRun();
+      final alreadyRan = lastRun != null &&
+          lastRun.year == reference.year &&
+          lastRun.month == reference.month &&
+          lastRun.day == reference.day;
+
+      if (!alreadyRan) {
+        for (final t in times) {
+          final candidate = DateTime(
+            reference.year,
+            reference.month,
+            reference.day,
+            t.hour,
+            t.minute,
+          );
+          if (reference.difference(candidate).abs() <= const Duration(minutes: 2)) {
+            await submit();
+            await _setLastRun(reference);
+            fired++;
+            break;
+          }
+        }
+      }
+    }
+
+    // Agendamentos pontuais (dia e hora).
+    final claimed = await claimDue(now: reference);
+    for (final _ in claimed) {
+      await submit();
+      fired++;
+    }
+
+    return fired;
+  }
+
+  Future<DateTime?> _lastRun() async {
+    final file = await _file('last_run.json');
+    if (!file.existsSync()) return null;
+    try {
+      final map = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+      return DateTime.parse(map['last_run'] as String);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _setLastRun(DateTime when) async {
+    final file = await _file('last_run.json');
+    await file.writeAsString(jsonEncode({'last_run': when.toIso8601String()}));
+  }
+
+  Future<void> _log({
+    required String status,
+    required String outcome,
+    required String message,
+    required int attempts,
+  }) async {
+    final now = DateTime.now();
+    await appendLog(LogEntry(
+      timestampUtc: now.toUtc().toIso8601String(),
+      localTime: now.toIso8601String(),
+      status: status,
+      outcome: outcome,
+      message: message,
+      attempts: '$attempts',
+      webhookOk: 'false',
+    ));
+  }
+
+  Future<String> _logFailure(String message) async {
+    await _log(
+      status: 'falha',
+      outcome: 'failure',
+      message: message,
+      attempts: 0,
+    );
+    return message;
+  }
+
+  /// CPF mascarado mantendo os três primeiros dígitos.
+  String maskCpf(String value) {
+    final digits = value.replaceAll(RegExp(r'\D'), '');
+    if (digits.length <= 3) return '*' * digits.length;
+    return '${digits.substring(0, 3)}${'*' * (digits.length - 3)}';
   }
 }

@@ -1,16 +1,17 @@
 name: app_android
 description: App Android nativo em Flutter, migrado de uma aplicação web em Python.
 publish_to: 'none'
-version: 0.1.0+2
+version: 0.2.0+3
 
 environment:
   sdk: '>=3.5.0 <4.0.0'
 
-# Interface primeiro: nenhuma dependência de plugin nativo nesta etapa.
-# Isso elimina a principal causa provável do fechamento imediato do app.
+# Somente Dart puro: `http` não usa canal de plataforma, então não há
+# superfície nativa para derrubar o app no boot.
 dependencies:
   flutter:
     sdk: flutter
+  http: ^1.2.0
 
 dev_dependencies:
   flutter_test:

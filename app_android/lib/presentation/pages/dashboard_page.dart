@@ -1,16 +1,21 @@
 // lib/presentation/pages/dashboard_page.dart
 // Réplica fiel da tela web: Ações, Agendamentos (dia e horário) e Últimos registros.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
 import '../../core/store.dart';
 import '../widgets/app_card.dart';
-import '../widgets/section_title.dart';
 import 'config_page.dart';
 
 class DashboardPage extends StatefulWidget {
-  const DashboardPage({super.key});
+  const DashboardPage({super.key, this.enableTicker = true});
+
+  /// Verificação periódica da agenda enquanto o app está aberto.
+  /// Desligada nos testes para não deixar timers pendentes.
+  final bool enableTicker;
 
   @override
   State<DashboardPage> createState() => _DashboardPageState();
@@ -28,19 +33,39 @@ class _DashboardPageState extends State<DashboardPage> {
   List<Schedule> _schedules = const [];
   bool _busy = false;
   String? _feedback;
+  String? _stage;
+  Timer? _ticker;
 
   @override
   void initState() {
     super.initState();
     _reload();
+    // Enquanto o app está aberto, verifica a agenda a cada 30s.
+    if (widget.enableTicker) {
+      _ticker = Timer.periodic(const Duration(seconds: 30), (_) => _tick());
+    }
   }
 
   @override
   void dispose() {
+    _ticker?.cancel();
     _minutesController.dispose();
     _dateController.dispose();
     _timeController.dispose();
     super.dispose();
+  }
+
+  Future<void> _tick() async {
+    if (_busy) return;
+    try {
+      final fired = await AppStore.instance.runDueCheck();
+      if (fired > 0) {
+        _notify('$fired execução(ões) agendada(s) realizada(s).');
+        await _reload();
+      }
+    } catch (error) {
+      _notify('Falha ao verificar agenda: $error');
+    }
   }
 
   static String _todayLabel() {
@@ -68,15 +93,42 @@ class _DashboardPageState extends State<DashboardPage> {
   }
 
   Future<void> _sendNow({required bool dryRun}) async {
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _stage = null;
+    });
     try {
-      final result = await AppStore.instance.submit(dryRun: dryRun);
+      final result = await AppStore.instance.submit(
+        dryRun: dryRun,
+        onStage: (stage) {
+          if (!mounted) return;
+          setState(() => _stage = _stageLabel(stage));
+        },
+      );
       _notify(result);
     } catch (error) {
       _notify('Falha inesperada: $error');
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _stage = null;
+        });
+      }
       await _reload();
+    }
+  }
+
+  static String _stageLabel(String stage) {
+    switch (stage) {
+      case 'captcha':
+        return 'Obtendo captcha…';
+      case 'login':
+        return 'Enviando login…';
+      case 'avaliacao':
+        return 'Avaliando resultado…';
+      default:
+        return stage;
     }
   }
 
@@ -219,6 +271,27 @@ class _DashboardPageState extends State<DashboardPage> {
                       ),
                     ],
                   ),
+                  if (_stage != null) ...[
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        const SizedBox(
+                          height: 14,
+                          width: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _stage!,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                   const SizedBox(height: 20),
                   Text(
                     'Agendar envio (em minutos)',

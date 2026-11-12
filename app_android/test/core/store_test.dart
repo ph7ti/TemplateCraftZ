@@ -1,90 +1,165 @@
 // test/core/store_test.dart
-// Testes do armazenamento local em arquivo.
+// Armazenamento em arquivo + execução com HTTP simulado.
 
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 import 'package:app_android/core/models.dart';
 import 'package:app_android/core/store.dart';
 
 void main() {
+  final store = AppStore.instance;
+
   setUp(() async {
     final dir = Directory('${Directory.systemTemp.path}/nexus');
     if (dir.existsSync()) {
       await dir.delete(recursive: true);
     }
+    store.clientFactory = http.Client.new;
   });
 
-  test('configuração começa vazia', () async {
-    final config = await AppStore.instance.loadConfig();
-    expect(config.cpf, isEmpty);
-    expect(config.captchaPath, '/captcha.asp');
-    expect(config.isValidForExecution, isFalse);
+  group('configuração', () {
+    test('começa vazia', () async {
+      final config = await store.loadConfig();
+      expect(config.cpf, isEmpty);
+      expect(config.captchaPath, '/captcha.asp');
+      expect(config.isValidForExecution, isFalse);
+    });
+
+    test('salva e recupera', () async {
+      const original = ConfigData(
+        cpf: '12345678901',
+        senha: 'segredo',
+        targetUrl: 'https://ponto.exemplo.com',
+        schedule: '08:45,13:00',
+      );
+      await store.saveConfig(original);
+      final loaded = await store.loadConfig();
+
+      expect(loaded.cpf, original.cpf);
+      expect(loaded.senha, original.senha);
+      expect(loaded.targetUrl, original.targetUrl);
+      expect(loaded.schedule, original.schedule);
+    });
   });
 
-  test('salva e recupera configuração', () async {
-    const original = ConfigData(
-      cpf: '12345678901',
-      senha: 'segredo',
-      targetUrl: 'https://ponto.exemplo.com',
-      schedule: '08:45,13:00',
-    );
+  group('submit', () {
+    test('sem configuração grava falha', () async {
+      final message = await store.submit();
+      expect(message, contains('incompleta'));
 
-    await AppStore.instance.saveConfig(original);
-    final loaded = await AppStore.instance.loadConfig();
+      final logs = await store.readLogs();
+      expect(logs.first.status, 'falha');
+      expect(logs.first.attempts, '0');
+    });
 
-    expect(loaded.cpf, original.cpf);
-    expect(loaded.senha, original.senha);
-    expect(loaded.targetUrl, original.targetUrl);
-    expect(loaded.schedule, original.schedule);
-    expect(loaded.isValidForExecution, isTrue);
+    test('dry-run não chama a rede', () async {
+      await store.saveConfig(const ConfigData(
+        cpf: '12345678901',
+        senha: 'x',
+        targetUrl: 'https://ponto.exemplo.com',
+      ));
+      var called = false;
+      store.clientFactory = () => MockClient((request) async {
+            called = true;
+            return http.Response('', 200);
+          });
+
+      final message = await store.submit(dryRun: true);
+
+      expect(called, isFalse);
+      expect(message, contains('Dry-run'));
+      final logs = await store.readLogs();
+      expect(logs.first.status, 'dry-run');
+    });
+
+    test('registra status e resultado da resposta', () async {
+      await store.saveConfig(const ConfigData(
+        cpf: '12345678901',
+        senha: 'x',
+        targetUrl: 'https://ponto.exemplo.com',
+      ));
+      store.clientFactory = () => MockClient((request) async {
+            if (request.method == 'GET') return http.Response('', 200);
+            return http.Response('registrado com sucesso', 200);
+          });
+
+      final message = await store.submit();
+
+      expect(message, contains('Sucesso'));
+      final logs = await store.readLogs();
+      expect(logs.first.status, '200');
+      expect(logs.first.outcome, 'success');
+      expect(logs.first.attempts, '1');
+    });
+
+    test('falha de rede é registrada', () async {
+      await store.saveConfig(const ConfigData(
+        cpf: '12345678901',
+        senha: 'x',
+        targetUrl: 'https://ponto.exemplo.com',
+      ));
+      store.clientFactory = () => MockClient((request) async {
+            throw http.ClientException('sem conexão');
+          });
+
+      final message = await store.submit();
+
+      expect(message, contains('sem conexão'));
+      final logs = await store.readLogs();
+      expect(logs.first.outcome, 'failure');
+    });
   });
 
-  test('submit sem configuração grava log de falha', () async {
-    final message = await AppStore.instance.submit();
-    expect(message, contains('incompleta'));
+  group('agendamentos', () {
+    test('cria, lista e remove', () async {
+      final when = DateTime.now().add(const Duration(hours: 2));
+      final schedule = await store.addSchedule(when);
 
-    final logs = await AppStore.instance.readLogs();
-    expect(logs, isNotEmpty);
-    expect(logs.first.status, 'falha');
+      final pending = await store.pendingSchedules();
+      expect(pending.length, 1);
+      expect(pending.first.id, schedule.id);
+
+      expect(await store.removeSchedule(schedule.id), isTrue);
+      expect(await store.pendingSchedules(), isEmpty);
+    });
+
+    test('claimDue marca vencidos como disparados', () async {
+      await store.addSchedule(DateTime.now().subtract(const Duration(minutes: 5)));
+
+      final claimed = await store.claimDue();
+      expect(claimed.length, 1);
+      expect(claimed.first.status, 'fired');
+      expect(await store.pendingSchedules(), isEmpty);
+    });
   });
 
-  test('dry-run não envia requisição e registra log', () async {
-    await AppStore.instance.saveConfig(const ConfigData(
-      cpf: '12345678901',
-      senha: 'x',
-      targetUrl: 'https://ponto.exemplo.com',
-    ));
+  group('runDueCheck', () {
+    test('executa agendamento vencido', () async {
+      await store.saveConfig(const ConfigData(
+        cpf: '12345678901',
+        senha: 'x',
+        targetUrl: 'https://ponto.exemplo.com',
+      ));
+      store.clientFactory = () => MockClient((request) async {
+            if (request.method == 'GET') return http.Response('', 200);
+            return http.Response('ok', 200);
+          });
+      await store.addSchedule(DateTime.now().subtract(const Duration(minutes: 1)));
 
-    final message = await AppStore.instance.submit(dryRun: true);
-    expect(message, contains('Dry-run'));
+      final fired = await store.runDueCheck();
 
-    final logs = await AppStore.instance.readLogs();
-    expect(logs.first.status, 'dry-run');
-  });
+      expect(fired, 1);
+      final logs = await store.readLogs();
+      expect(logs.first.status, '200');
+    });
 
-  test('agendamentos são criados, listados e removidos', () async {
-    final when = DateTime.now().add(const Duration(hours: 2));
-    final schedule = await AppStore.instance.addSchedule(when);
-
-    final pending = await AppStore.instance.pendingSchedules();
-    expect(pending.length, 1);
-    expect(pending.first.id, schedule.id);
-
-    final removed = await AppStore.instance.removeSchedule(schedule.id);
-    expect(removed, isTrue);
-    expect(await AppStore.instance.pendingSchedules(), isEmpty);
-  });
-
-  test('claimDue marca agendamentos vencidos como disparados', () async {
-    final past = DateTime.now().subtract(const Duration(minutes: 5));
-    await AppStore.instance.addSchedule(past);
-
-    final claimed = await AppStore.instance.claimDue();
-    expect(claimed.length, 1);
-    expect(claimed.first.status, 'fired');
-
-    expect(await AppStore.instance.pendingSchedules(), isEmpty);
+    test('não executa quando a configuração está incompleta', () async {
+      await store.addSchedule(DateTime.now().subtract(const Duration(minutes: 1)));
+      expect(await store.runDueCheck(), 0);
+    });
   });
 }
