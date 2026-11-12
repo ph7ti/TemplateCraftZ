@@ -9,12 +9,34 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  # HTTP + retry + cookies
   http: ^1.2.0
+  http_retry: ^3.0.0
+  # Persistência segura (substitui Fernet)
+  flutter_secure_storage: ^9.2.0
+  # SharedPreferences para scheduler/agenda
+  shared_preferences: ^2.2.0
+  # CSV para logs
+  csv: ^6.0.0
+  # Path provider para diretório de logs
+  path_provider: ^2.1.0
+  # Timezone para scheduler (dias úteis/feriados)
+  timezone: ^0.9.0
+  # Collection para ordenação/dedup em scheduler
+  collection: ^1.18.0
+  # Intl para formatação de datas
+  intl: ^0.19.0
+  # State management
+  provider: ^6.1.0
+  # Background execution (WorkManager no Android)
+  workmanager: ^0.5.2
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^4.0.0
+  # Mocks para testes HTTP
+  http_mock_adapter: ^0.6.0
 
 flutter:
   uses-material-design: true

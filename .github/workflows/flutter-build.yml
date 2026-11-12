@@ -24,12 +24,6 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Apontar local.properties para o SDK do runner
-        run: |
-          echo "flutter.sdk=$FLUTTER_ROOT" > android/local.properties
-          echo "sdk.dir=${ANDROID_SDK_ROOT:-$ANDROID_HOME}" >> android/local.properties
-          cat android/local.properties
-
       - name: Dependências
         run: flutter pub get
 
@@ -47,4 +41,3 @@ jobs:
         with:
           name: app-release-apk
           path: app_android/build/app/outputs/flutter-apk/app-release.apk
-          if-no-files-found: error

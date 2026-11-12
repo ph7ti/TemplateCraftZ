@@ -1,130 +1,69 @@
-import 'package:flutter/material.dart';
+// lib/main.dart
+// Ponto de entrada do app Flutter — configuração, rotas, providers e inicialização de serviços.
 
-import 'services/api_client.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:workmanager/workmanager.dart';
+
+import 'core/config.dart';
+import 'core/scheduler_service.dart';
+import 'core/logger.dart';
+import 'presentation/pages/home_page.dart';
+import 'presentation/pages/config_page.dart';
+import 'presentation/pages/schedule_page.dart';
+import 'presentation/pages/agenda_page.dart';
+import 'presentation/pages/logs_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final api = ApiClient(baseUrl: const String.fromEnvironment('API_BASE_URL'));
-  runApp(App(api: api));
+
+  // Inicializa logger (cria diretório de logs)
+  await Logger.instance.init();
+
+  // Inicializa WorkManager para agendamento em background
+  await initializeSchedulerService();
+
+  runApp(const NexusApp());
 }
 
-class App extends StatelessWidget {
-  const App({super.key, required this.api});
-
-  final ApiClient api;
+class NexusApp extends StatelessWidget {
+  const NexusApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'App Android',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorSchemeSeed: const Color(0xFF2563EB),
-        useMaterial3: true,
-      ),
-      darkTheme: ThemeData(
-        colorSchemeSeed: const Color(0xFF2563EB),
-        brightness: Brightness.dark,
-        useMaterial3: true,
-      ),
-      home: HomePage(api: api),
-    );
-  }
-}
-
-class HomePage extends StatefulWidget {
-  const HomePage({super.key, required this.api});
-
-  final ApiClient api;
-
-  @override
-  State<HomePage> createState() => _HomePageState();
-}
-
-class _HomePageState extends State<HomePage> {
-  late Future<ApiResult> _result;
-
-  @override
-  void initState() {
-    super.initState();
-    _result = widget.api.ping();
-  }
-
-  void _reload() {
-    setState(() {
-      _result = widget.api.ping();
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Scaffold(
-      appBar: AppBar(title: const Text('App Android')),
-      body: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Migração da web para Flutter',
-              style: theme.textTheme.headlineSmall,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Esta tela é o ponto de partida para portar cada página da sua '
-              'aplicação web em Python para widgets Flutter.',
-              style: theme.textTheme.bodyMedium,
-            ),
-            const SizedBox(height: 24),
-            FutureBuilder<ApiResult>(
-              future: _result,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState != ConnectionState.done) {
-                  return const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 16),
-                    child: LinearProgressIndicator(),
-                  );
-                }
-                final result = snapshot.data;
-                final failed = snapshot.hasError || (result?.ok == false);
-                final message = snapshot.hasError
-                    ? '${snapshot.error}'
-                    : (result?.body ?? 'Sem resposta da API.');
-                return Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(
-                          failed ? Icons.error_outline : Icons.check_circle,
-                          color: failed ? theme.colorScheme.error : Colors.green,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            message,
-                            style: theme.textTheme.bodySmall,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
-            const Spacer(),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: _reload,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Testar API outra vez'),
-              ),
-            ),
-          ],
+    return MultiProvider(
+      providers: [
+        // ConfigService como singleton
+        Provider<ConfigService>.value(value: ConfigService.instance),
+        // Logger como singleton
+        Provider<Logger>.value(value: Logger.instance),
+      ],
+      child: MaterialApp(
+        title: 'Nexus | Ponto Digital',
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(
+          colorSchemeSeed: const Color(0xFF2563EB), // Blue 600
+          useMaterial3: true,
+          brightness: Brightness.light,
         ),
+        darkTheme: ThemeData(
+          colorSchemeSeed: const Color(0xFF2563EB),
+          useMaterial3: true,
+          brightness: Brightness.dark,
+        ),
+        themeMode: ThemeMode.system,
+        initialRoute: '/',
+        routes: {
+          '/': (context) => const HomePage(),
+          '/config': (context) => const ConfigPage(),
+          '/schedule': (context) => const SchedulePage(),
+          '/agenda': (context) => const AgendaPage(),
+          '/logs': (context) => const LogsPage(),
+        },
+        onGenerateRoute: (settings) {
+          // Rotas com argumentos se necessário no futuro
+          return null;
+        },
       ),
     );
   }

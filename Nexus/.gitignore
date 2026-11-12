@@ -1,0 +1,27 @@
+# Ambiente virtual
+.venv/
+
+# Artefatos Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Logs gerados em execução (dados reais de apontamento)
+logs/*.csv
+
+# Credenciais / cofre criptografado
+nexus_key.key
+.nexus_env.enc
+
+# Segredos da API web
+*.env
+.env
+
+# Sistema / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
