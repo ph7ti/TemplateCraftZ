@@ -56,9 +56,9 @@ class AppStore {
     final file = await _file('log_${now.year}_${now.month.toString().padLeft(2, '0')}.csv');
     final buffer = StringBuffer();
     if (!file.existsSync()) {
-      buffer.writeln(LogEntry.csvHeaders.join(','));
+      buffer.writeln(_csvEncode(LogEntry.csvHeaders));
     }
-    buffer.writeln(entry.toMap().values.join(','));
+    buffer.writeln(_csvEncode(entry.toMap().values.toList()));
     await file.writeAsString(buffer.toString(), mode: FileMode.append);
   }
 
@@ -76,7 +76,7 @@ class AppStore {
       for (final line in await file.readAsLines()) {
         if (line.trim().isEmpty) continue;
         if (line.startsWith('timestamp_utc')) continue;
-        final cells = line.split(',');
+        final cells = _csvDecode(line);
         if (cells.length < LogEntry.csvHeaders.length) continue;
         final map = <String, String>{};
         for (var i = 0; i < LogEntry.csvHeaders.length; i++) {
@@ -305,4 +305,49 @@ class AppStore {
     if (digits.length <= 3) return '*' * digits.length;
     return '${digits.substring(0, 3)}${'*' * (digits.length - 3)}';
   }
+}
+
+/// Codifica uma linha CSV, entre aspas quando necessário.
+String _csvEncode(List<String> values) {
+  return values.map((value) {
+    final needsQuote = value.contains(',') ||
+        value.contains('"') ||
+        value.contains('\n') ||
+        value.contains('\r');
+    final escaped = value.replaceAll('"', '""');
+    return needsQuote ? '"$escaped"' : escaped;
+  }).join(',');
+}
+
+/// Decodifica uma linha CSV simples, respeitando aspas.
+List<String> _csvDecode(String line) {
+  final out = <String>[];
+  final buffer = StringBuffer();
+  var inQuotes = false;
+
+  for (var i = 0; i < line.length; i++) {
+    final char = line[i];
+    if (inQuotes) {
+      if (char == '"') {
+        if (i + 1 < line.length && line[i + 1] == '"') {
+          buffer.write('"');
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        buffer.write(char);
+      }
+    } else if (char == '"') {
+      inQuotes = true;
+    } else if (char == ',') {
+      out.add(buffer.toString());
+      buffer.clear();
+    } else {
+      buffer.write(char);
+    }
+  }
+
+  out.add(buffer.toString());
+  return out;
 }

@@ -33,6 +33,9 @@ void main() {
     expect(find.text('Enviar agora'), findsOneWidget);
     expect(find.text('Dry-run'), findsOneWidget);
     expect(find.text('Atualizar logs'), findsOneWidget);
+
+    // Descarta a árvore para cancelar o ticker periódico.
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('validação de minutos inválidos', (tester) async {
