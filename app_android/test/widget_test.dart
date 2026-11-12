@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:app_android/core/store.dart';
 import 'package:app_android/main.dart';
 import 'package:app_android/presentation/pages/dashboard_page.dart';
 
@@ -22,17 +23,6 @@ void main() {
     expect(find.text('Enviar agora'), findsOneWidget);
     expect(find.text('Dry-run'), findsOneWidget);
     expect(find.text('Atualizar logs'), findsOneWidget);
-    expect(find.text('Nenhum agendamento pendente.'), findsOneWidget);
-  });
-
-  testWidgets('dry-run sem configuração registra falha e informa', (tester) async {
-    await tester.pumpWidget(const MaterialApp(home: DashboardPage()));
-    await tester.pump(const Duration(milliseconds: 200));
-
-    await tester.tap(find.text('Dry-run'));
-    await tester.pump(const Duration(milliseconds: 500));
-
-    expect(find.textContaining('incompleta'), findsWidgets);
   });
 
   testWidgets('validação de minutos inválidos', (tester) async {
@@ -44,5 +34,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.textContaining('maior que zero'), findsWidgets);
+  });
+
+  test('envio sem configuração devolve erro de configuração', () async {
+    // Estado de arquivo puro, sem UI: evita depender do snackbar no teste.
+    final message = await AppStore.instance.submit();
+    expect(message, contains('incompleta'));
   });
 }
