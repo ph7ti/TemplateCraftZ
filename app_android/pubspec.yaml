@@ -1,44 +1,21 @@
 name: app_android
 description: App Android nativo em Flutter, migrado de uma aplicação web em Python.
 publish_to: 'none'
-version: 0.1.0+1
+version: 0.1.0+2
 
 environment:
   sdk: '>=3.5.0 <4.0.0'
 
+# Interface primeiro: nenhuma dependência de plugin nativo nesta etapa.
+# Isso elimina a principal causa provável do fechamento imediato do app.
 dependencies:
   flutter:
     sdk: flutter
-  # HTTP com retry embutido (package:http/retry.dart)
-  http: ^1.2.0
-  # Persistência segura (substitui Fernet)
-  flutter_secure_storage: ^9.2.0
-  # SharedPreferences para scheduler/agenda
-  shared_preferences: ^2.2.0
-  # CSV para logs
-  csv: ^6.0.0
-  # Path provider para diretório de logs
-  path_provider: ^2.1.0
-  # Timezone para scheduler (dias úteis/feriados)
-  timezone: ^0.9.0
-  # Collection para ordenação/dedup em scheduler
-  collection: ^1.18.0
-  # Intl para formatação de datas
-  intl: ^0.19.0
-  # State management
-  provider: ^6.1.0
-  # Background execution (foreground service no Android)
-  flutter_background_service: ^5.1.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^4.0.0
-  # Mocks para testes HTTP
-  http_mock_adapter: ^0.6.0
-  # Para mock de path_provider em testes
-  path_provider_platform_interface: ^2.1.0
-  plugin_platform_interface: ^2.1.0
 
 flutter:
   uses-material-design: true

@@ -1,26 +1,23 @@
 # Migração web (Python) -> Android com Flutter
 
-Decisão do usuário: usar Flutter, escolhido em vez de KMPM. Refatoração Python -> Dart será feita com ajuda de IA; o usuário não vê problema nisso.
+Decisão do usuário: usar Flutter. Refatoração Python -> Dart feita aqui; usuário pretendia usar IA para parte.
 
-## Limite descoberto no aparelho (arm64-v8a, API 36)
-- SDK Flutter oficial para Linux é **x86-64**. Não executa no aparelho; `flutter --version` é impossível localmente.
-- URL correta: `https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_<versao>-stable.tar.xz` (o caminho `flutter_installers/...` dá 404). Stable encontrada: 3.47.9 / Dart 3.13.7.
-- Pasta executável: `HARNESS_SCRATCH`. `/tmp`, `/data/local/tmp` e a workspace são bloqueados ou sem bit de execução.
-- `tar -C` com caminho literal falha no bash do harness; extrair via `python3 subprocess.run(["tar","-xf",src,"-C",dst])` funciona.
-- Instalado via pkg_install: openjdk-21, d8.
+## Limite do aparelho (arm64-v8a, API 36)
+- SDK Flutter oficial Linux é x86-64; NÃO executa no celular. `flutter`/`dart` são impossíveis localmente.
+- SDK correto: `https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_<versao>-stable.tar.xz` (o caminho `flutter_installers/...` retorna 404).
+- Pasta executável: `HARNESS_SCRATCH`. `tar -C` com caminho literal falha; extrair via `python3 subprocess.run(["tar",...])`.
+- Logo: build só no GitHub Actions (ubuntu x86_64). Workflow em `.github/workflows/flutter-build.yml`.
 
-## Valores do toolchain Flutter 3.47.9 (para android/ à mão)
-- Gradle 9.3.1, AGP 9.1.0, Kotlin 2.4.0, Java 17.
-- `settings.gradle.kts` lê `flutter.sdk` de `android/local.properties` (obrigatório).
-- `.gitignore` ignora `android/local.properties`; o workflow do CI o gera a partir de `$FLUTTER_ROOT`.
+## Repositório
+- `https://github.com/ph7ti/Nexus` (privado, branch main). Token precisa escopos `repo` + `workflow`.
+- Logs de CI: `GET /repos/ph7ti/Nexus/actions/jobs/<id>/logs`; artefatos: `/actions/runs/<id>/artifacts`.
 
-## Estrutura criada (workspace)
-- `app_android/`: lib/main.dart, lib/services/api_client.dart, android/ completo (gradle kts), test/, pubspec.yaml, README.md.
-- `.github/workflows/flutter-build.yml`: pub get, analyze, test, build apk release, upload artifact (working-directory app_android).
-- GitHub: nenhum token configurado (doctor) e nenhum remote; usuário quer CI no próprio GitHub.
+## Compatibilidade exigida pelo Flutter 3.50 do CI (descoberta na marra)
+- Gradle >= 9.5.0, AGP >= 9.1.1, Kotlin >= 2.2.20 (usar 2.4.10+).
+- `workmanager` 0.5.2 usa v1 embedding e não compila: usar `flutter_background_service ^5.1.0`.
+- `http_retry` está descontinuado (só 0.2.0): usar `package:http/retry.dart` embutido.
+- `flutter analyze`: warnings também falham; workflow usa `--no-fatal-infos --no-fatal-warnings`.
+- Testes com SharedPreferences precisam de `TestWidgetsFlutterBinding.ensureInitialized()`.
 
-## Análise completa do Nexus (Python) — 2026-11-10
-
-Projeto mapeado: CLI, GUI (CustomTkinter), Core (config, logger, post_core, scheduler, agenda, validation, session), Web API (Flask), Webhook (Adaptive Card).
-Documento gerado: `app_android/ANALISE_MIGRACAO.md` com mapeamento módulo-a-módulo, dependências, estrutura alvo, ordem de implementação e riscos.
-Próximo: iniciar Fase 1 (core puro + testes) ou gerar pubspec.yaml completo.
+## Estado: BUILD VERDE (run 14)
+APK release ~29 MB publicado como artefato `app-release-apk`.

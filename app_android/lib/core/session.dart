@@ -1,29 +1,23 @@
 // lib/core/session.dart
-// HTTP Client com retry, headers Chrome, cookie jar manual (para captcha cookie).
-// Usa RetryClient embutido no package:http (v1.x) — substitui http_retry descontinuado.
+// Utilidades de requisição: headers de navegador e montagem de URL.
+// Sem dependências externas — o cliente HTTP entra na etapa de recursos.
 
-import 'dart:async';
-
-import 'package:http/http.dart' as http;
-import 'package:http/retry.dart';
-
-/// User-Agent Chrome 120 Windows — igual ao Python.
+/// User-Agent Chrome usado pelo app web original.
 const String kBrowserUserAgent =
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
     'AppleWebKit/537.36 (KHTML, like Gecko) '
     'Chrome/120.0.0.0 Safari/537.36';
 
-/// Headers base que simulam um navegador Chrome.
+/// Headers base que simulam um navegador.
 const Map<String, String> kSessionHeaders = {
   'User-Agent': kBrowserUserAgent,
-  'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
+  'Accept':
+      'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
   'Accept-Language': 'pt-BR,pt;q=0.9,en-US;q=0.8',
-  'Accept-Encoding': 'gzip, deflate, br',
-  'Connection': 'keep-alive',
   'Upgrade-Insecure-Requests': '1',
 };
 
-/// Headers Sec-Fetch para requisições de navegação (igual Python).
+/// Headers Sec-Fetch de navegação.
 const Map<String, String> kSecFetchHeaders = {
   'Sec-Fetch-Site': 'same-origin',
   'Sec-Fetch-Mode': 'navigate',
@@ -31,241 +25,25 @@ const Map<String, String> kSecFetchHeaders = {
   'Sec-Fetch-Dest': 'document',
 };
 
-/// Configuração padrão de retry.
-const int kDefaultRetries = 3;
-const List<int> kDefaultStatusForcelist = [429, 500, 502, 503, 504];
-const double kDefaultBackoffFactor = 0.8;
+/// True quando [url] já tem esquema http/https.
+bool isAbsoluteUrl(String url) =>
+    url.startsWith('http://') || url.startsWith('https://');
 
-/// Cria um `http.Client` com headers de navegador, retry automático e cookie jar em memória.
-///
-/// [baseUrl] opcional: se fornecido, o client resolve URLs relativas contra ele.
-/// [retries] total de retentativas (padrão 3).
-/// [statusForcelist] códigos HTTP que disparam retry (padrão 429,500,502,503,504).
-/// [backoffFactor] fator de backoff exponencial (padrão 0.8).
-/// [cookieJar] jar de cookies compartilhado (se null, cria um novo).
-http.Client createBrowserClient({
-  String? baseUrl,
-  int retries = kDefaultRetries,
-  List<int> statusForcelist = kDefaultStatusForcelist,
-  double backoffFactor = kDefaultBackoffFactor,
-  CookieJar? cookieJar,
-}) {
-  final jar = cookieJar ?? CookieJar();
-  final innerClient = _BrowserInnerClient(jar: jar, baseUrl: baseUrl);
-
-  // RetryClient do package:http/retry.dart (v1.x)
-  final retryClient = RetryClient(
-    innerClient,
-    retries: retries,
-    when: (response) => statusForcelist.contains(response.statusCode),
-    delay: (retryCount) =>
-        Duration(milliseconds: (backoffFactor * 1000 * (1 << retryCount)).round()),
-    onRetry: (request, response, retryCount) {
-      // log opcional
-    },
-  );
-  return retryClient;
+/// Junta a URL base a um caminho, garantindo barra inicial.
+String joinPath(String base, String path) {
+  final normalized = path.startsWith('/') ? path : '/$path';
+  final trimmedBase = base.endsWith('/') ? base.substring(0, base.length - 1) : base;
+  return '$trimmedBase$normalized';
 }
 
-/// Cliente interno que injeta headers e gerencia cookies.
-class _BrowserInnerClient extends http.BaseClient {
-  _BrowserInnerClient({required this.jar, this.baseUrl});
-
-  final CookieJar jar;
-  final String? baseUrl;
-  final http.Client _inner = http.Client();
-
-  @override
-  Future<http.StreamedResponse> send(http.BaseRequest request) {
-    // Injeta headers de navegador
-    request.headers.addAll(kSessionHeaders);
-
-    // Injeta cookies do jar
-    final uri = request.url;
-    final cookies = jar.cookiesFor(uri);
-    if (cookies.isNotEmpty) {
-      request.headers['Cookie'] = cookies.map((c) => '${c.name}=${c.value}').join('; ');
-    }
-
-    return _inner.send(request);
-  }
-
-  @override
-  void close() {
-    _inner.close();
-  }
-}
-
-/// Jar de cookies simples em memória (thread-safe via Map).
-/// Suporta Set-Cookie básico (name=value; Domain=...; Path=...; HttpOnly; Secure; Max-Age/Expires).
-class CookieJar {
-  CookieJar();
-
-  final Map<String, List<_Cookie>> _store = {};
-
-  /// Retorna cookies válidos para [url] (domain/path match, não expirados).
-  // ignore: library_private_types_in_public_api
-  List<_Cookie> cookiesFor(Uri url) {
-    final now = DateTime.now();
-    final host = url.host.toLowerCase();
-    final path = url.path;
-    final matches = <_Cookie>[];
-
-    for (final entry in _store.entries) {
-      final cookieDomain = entry.key;
-      if (!_domainMatches(host, cookieDomain)) continue;
-
-      for (final cookie in entry.value) {
-        if (cookie.expiresAt != null && cookie.expiresAt!.isBefore(now)) continue;
-        if (!_pathMatches(path, cookie.path)) continue;
-        matches.add(cookie);
-      }
-    }
-    return matches;
-  }
-
-  /// Processa header Set-Cookie de uma resposta.
-  void addFromHeaders(Uri url, List<String> setCookieHeaders) {
-    final now = DateTime.now();
-    for (final header in setCookieHeaders) {
-      final cookie = _Cookie.parse(header, now);
-      if (cookie == null) continue;
-
-      // Domain default = host da URL (sem ponto inicial)
-      final normalizedDomain = cookie.domain.toLowerCase().replaceFirst(RegExp(r'^\.'), '');
-      final domain = normalizedDomain.isNotEmpty ? normalizedDomain : url.host.toLowerCase();
-      final path = cookie.path.isNotEmpty ? cookie.path : _defaultPath(url.path);
-
-      final normalized = _Cookie(
-        name: cookie.name,
-        value: cookie.value,
-        domain: domain,
-        path: path,
-        expiresAt: cookie.expiresAt,
-        httpOnly: cookie.httpOnly,
-        secure: cookie.secure,
-      );
-
-      _store.putIfAbsent(domain, () => []).add(normalized);
-      // Remove duplicados (mesmo name+path)
-      final list = _store[domain]!;
-      final seen = <String>{};
-      _store[domain] = list.where((c) => seen.add('${c.name}@${c.path}')).toList();
-    }
-  }
-
-  String _defaultPath(String requestPath) {
-    final idx = requestPath.lastIndexOf('/');
-    return idx <= 0 ? '/' : requestPath.substring(0, idx + 1);
-  }
-
-  bool _domainMatches(String requestHost, String cookieDomain) {
-    if (cookieDomain == requestHost) return true;
-    // cookieDomain pode começar com "." (ex.: .example.com)
-    final normalized = cookieDomain.startsWith('.') ? cookieDomain.substring(1) : cookieDomain;
-    return requestHost == normalized || requestHost.endsWith('.$normalized');
-  }
-
-  bool _pathMatches(String requestPath, String cookiePath) {
-    if (cookiePath == '/') return true;
-    return requestPath.startsWith(cookiePath);
-  }
-
-  void clear() => _store.clear();
-}
-
-class _Cookie {
-  const _Cookie({
-    required this.name,
-    required this.value,
-    required this.domain,
-    required this.path,
-    this.expiresAt,
-    this.httpOnly = false,
-    this.secure = false,
-  });
-
-  final String name;
-  final String value;
-  final String domain;
-  final String path;
-  final DateTime? expiresAt;
-  final bool httpOnly;
-  final bool secure;
-
-  static _Cookie? parse(String header, DateTime now) {
-    // Formato: name=value; Domain=...; Path=...; Max-Age=...; Expires=...; HttpOnly; Secure
-    final parts = header.split(';').map((e) => e.trim()).toList();
-    if (parts.isEmpty) return null;
-
-    final nv = parts[0].split('=');
-    if (nv.length != 2) return null;
-    final name = nv[0].trim();
-    final value = nv[1].trim();
-
-    String? domain;
-    String? path;
-    DateTime? expiresAt;
-    bool httpOnly = false;
-    bool secure = false;
-
-    for (var i = 1; i < parts.length; i++) {
-      final p = parts[i];
-      final lower = p.toLowerCase();
-      if (lower.startsWith('domain=')) {
-        domain = p.substring(7).trim();
-      } else if (lower.startsWith('path=')) {
-        path = p.substring(5).trim();
-      } else if (lower.startsWith('max-age=')) {
-        final seconds = int.tryParse(p.substring(8).trim());
-        if (seconds != null) {
-          expiresAt = now.add(Duration(seconds: seconds));
-        }
-      } else if (lower.startsWith('expires=')) {
-        final dateStr = p.substring(8).trim();
-        // Formato HTTP date: "Wdy, DD-Mon-YYYY HH:MM:SS GMT"
-        try {
-          expiresAt = _parseHttpDate(dateStr);
-        } on FormatException {
-          // data inválida: ignora o atributo Expires
-        }
-      } else if (lower == 'httponly') {
-        httpOnly = true;
-      } else if (lower == 'secure') {
-        secure = true;
-      }
-    }
-
-    return _Cookie(
-      name: name,
-      value: value,
-      domain: domain ?? '',
-      path: path ?? '/',
-      expiresAt: expiresAt,
-      httpOnly: httpOnly,
-      secure: secure,
-    );
-  }
-
-  static DateTime _parseHttpDate(String s) {
-    // Ex.: "Wed, 21 Oct 2015 07:28:00 GMT"
-    return DateTime.parse(s);
-  }
-}
-
-/// Helper para contar tentativas realizadas (equivalente a _count_attempts no Python).
-int countAttempts(http.BaseResponse response, int defaultRetries) {
-  // RetryClient não expõe contador direto; aproximação.
-  return 1;
-}
-
-/// Monta headers de POST (Origin, Referer, Content-Type, Sec-Fetch) igual Python.
+/// Headers completos do POST de login.
 Map<String, String> buildPostHeaders({
   required String baseUrl,
   required String postUrl,
 }) {
+  final origin = baseUrl.endsWith('/') ? baseUrl.substring(0, baseUrl.length - 1) : baseUrl;
   return {
-    'Origin': baseUrl.endsWith('/') ? baseUrl.substring(0, baseUrl.length - 1) : baseUrl,
+    'Origin': origin,
     'Referer': postUrl,
     'Content-Type': 'application/x-www-form-urlencoded',
     ...kSecFetchHeaders,
