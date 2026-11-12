@@ -83,7 +83,6 @@ Future<ApiResult> executarPost({
   );
 
   // 4. Monta resultado final
-  final attempts = 1; // http_retry não expõe contador; aproximação
   final maskedCpf = _maskCpf(config.cpf);
 
   if (validation.ok) {
@@ -100,7 +99,7 @@ Future<ApiResult> executarPost({
     return ApiResult.failure(
       body: _buildFailureMessage(
         statusCode: loginResp.statusCode,
-        reason: loginResp.reason ?? '',
+        reason: loginResp.reasonPhrase ?? '',
         body: loginResp.body,
         message: validation.message,
         cpfMasked: maskedCpf,

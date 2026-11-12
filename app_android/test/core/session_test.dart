@@ -4,6 +4,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:app_android/core/session.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/retry.dart';
 
 void main() {
   group('CookieJar', () {

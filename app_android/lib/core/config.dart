@@ -5,6 +5,7 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'models.dart';
+import 'validation.dart';
 
 class ConfigService {
   ConfigService._();
@@ -13,8 +14,6 @@ class ConfigService {
   static const _storage = FlutterSecureStorage(
     aOptions: AndroidOptions(
       encryptedSharedPreferences: true,
-      keyCipherAlgorithm: KeyCipherAlgorithm.AES_GCM_NO_PADDING,
-      storageCipherAlgorithm: StorageCipherAlgorithm.AES_GCM_NO_PADDING,
     ),
     iOptions: IOSOptions(
       accessibility: KeychainAccessibility.first_unlock_this_device,

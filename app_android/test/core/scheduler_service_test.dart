@@ -3,7 +3,6 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:app_android/core/scheduler_service.dart';
 import 'package:app_android/core/models.dart';
 import 'package:app_android/core/scheduler.dart';
 

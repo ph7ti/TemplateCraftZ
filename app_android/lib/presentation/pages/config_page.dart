@@ -2,10 +2,10 @@
 // Tela de configuração — substitui a janela "Configurar Variáveis" do Python.
 
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
 import '../../core/config.dart';
 import '../../core/models.dart';
+import '../../core/validation.dart';
 import '../widgets/action_button.dart';
 
 class ConfigPage extends StatefulWidget {

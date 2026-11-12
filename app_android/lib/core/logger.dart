@@ -2,6 +2,7 @@
 // Logger CSV mensal — port de core/logger.py (sem lock, single-process).
 // Schema fixo compatível: timestamp_utc, local_time, status, outcome, message, attempts, webhook_ok.
 
+import 'dart:convert';
 import 'dart:io';
 import 'package:csv/csv.dart';
 import 'package:path_provider/path_provider.dart';

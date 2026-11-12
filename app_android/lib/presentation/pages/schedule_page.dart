@@ -3,6 +3,8 @@
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:http/http.dart' as http;
+import 'dart:convert';
 
 import '../../core/config.dart';
 import '../../core/post_core.dart';
@@ -325,6 +327,3 @@ class _SchedulePageState extends State<SchedulePage> {
     );
   }
 }
-
-import 'package:http/http.dart' as http;
-import 'dart:convert';

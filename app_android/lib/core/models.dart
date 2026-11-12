@@ -10,20 +10,13 @@ class ApiResult {
   final String body;
   final int? statusCode;
 
-  factory ApiResult.success({required String body, int? statusCode}) =
-      _ApiResultSuccess;
-  factory ApiResult.failure({required String body, int? statusCode}) =
-      _ApiResultFailure;
-}
+  factory ApiResult.success({required String body, int? statusCode}) {
+    return ApiResult(ok: true, body: body, statusCode: statusCode);
+  }
 
-class _ApiResultSuccess extends ApiResult {
-  const _ApiResultSuccess({required super.body, super.statusCode})
-      : super.ok = true;
-}
-
-class _ApiResultFailure extends ApiResult {
-  const _ApiResultFailure({required super.body, super.statusCode})
-      : super.ok = false;
+  factory ApiResult.failure({required String body, int? statusCode}) {
+    return ApiResult(ok: false, body: body, statusCode: statusCode);
+  }
 }
 
 /// Entrada de log (schema fixo compatível com CSV Python: log_YYYY_MM.csv).

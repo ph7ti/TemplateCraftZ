@@ -3,6 +3,8 @@
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:http/http.dart' as http;
+import 'dart:convert';
 
 import '../../core/config.dart';
 import '../../core/post_core.dart';
@@ -317,9 +319,6 @@ class _HomePageState extends State<HomePage> {
   }
 }
 
-import 'package:http/http.dart' as http;
-import 'dart:convert';
-
 class _InfoRow extends StatelessWidget {
   const _InfoRow({required this.label, required this.value});
 
@@ -344,6 +343,3 @@ class _InfoRow extends StatelessWidget {
     );
   }
 }
-
-import 'package:http/http.dart' as http;
-import 'dart:convert';

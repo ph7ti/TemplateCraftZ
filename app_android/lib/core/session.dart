@@ -59,11 +59,11 @@ http.Client createBrowserClient({
     innerClient,
     retries: retries,
     when: (response) => statusForcelist.contains(response.statusCode),
-    onRetry: (request, response, exception, retryCount) {
+    delay: (retryCount) =>
+        Duration(milliseconds: (backoffFactor * 1000 * (1 << retryCount)).round()),
+    onRetry: (request, response, retryCount) {
       // log opcional
     },
-    backoff: (retryCount) =>
-        Duration(milliseconds: (backoffFactor * 1000 * (1 << retryCount)).round()),
   );
   return retryClient;
 }
@@ -86,12 +86,6 @@ class _BrowserInnerClient extends http.BaseClient {
     final cookies = jar.cookiesFor(uri);
     if (cookies.isNotEmpty) {
       request.headers['Cookie'] = cookies.map((c) => '${c.name}=${c.value}').join('; ');
-    }
-
-    // Resolve URL relativa se baseUrl definido
-    if (baseUrl != null && !uri.isAbsolute) {
-      final resolved = Uri.parse(baseUrl!).resolveUri(uri);
-      // Workaround: exigir URL absoluta nas chamadas.
     }
 
     return _inner.send(request);

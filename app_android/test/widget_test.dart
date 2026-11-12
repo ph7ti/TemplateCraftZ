@@ -1,16 +1,17 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:app_android/main.dart';
-import 'package:app_android/services/api_client.dart';
+import 'package:app_android/core/config.dart';
+import 'package:app_android/core/models.dart';
 
 void main() {
-  testWidgets('tela inicial mostra o título e o aviso de API', (tester) async {
-    await tester.pumpWidget(App(api: ApiClient(baseUrl: '')));
+  testWidgets('tela inicial mostra o título e aviso de configuração', (tester) async {
+    await tester.pumpWidget(const NexusApp());
     await tester.pumpAndSettle();
 
-    expect(find.text('App Android'), findsOneWidget);
+    expect(find.text('Nexus | Ponto Digital'), findsOneWidget);
     expect(
-      find.textContaining('API_BASE_URL'),
+      find.textContaining('Configure CPF, SENHA e URL'),
       findsOneWidget,
     );
   });

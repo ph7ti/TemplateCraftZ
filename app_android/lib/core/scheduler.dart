@@ -1,7 +1,6 @@
 // lib/core/scheduler.dart
 // Port direto de core/scheduler.py — agenda recorrente diária (dias úteis + feriados).
 
-import 'package:collection/collection.dart';
 import 'models.dart';
 
 /// Calcula o próximo horário de disparo em dia útil, pulando fins de semana e feriados.
@@ -62,8 +61,8 @@ const String _kLastRunKey = 'nexus_scheduler_last_run';
 
 /// Carrega o timestamp do último disparo persistido (ou null).
 /// Equivalente a `load_last_run` no Python.
-DateTime? loadLastRun(Map<String, Object?> prefs) {
-  final value = prefs[_kLastRunKey] as String?;
+DateTime? loadLastRun(SharedPreferences prefs) {
+  final value = prefs.getString(_kLastRunKey);
   if (value == null) return null;
   try {
     return DateTime.parse(value);
@@ -74,13 +73,13 @@ DateTime? loadLastRun(Map<String, Object?> prefs) {
 
 /// Persiste o timestamp do último disparo.
 /// Equivalente a `save_last_run` no Python.
-Future<void> saveLastRun(Map<String, Object?> prefs, DateTime dt) async {
-  await (prefs as dynamic)[_kLastRunKey] = dt.toIso8601String();
+Future<void> saveLastRun(SharedPreferences prefs, DateTime dt) async {
+  await prefs.setString(_kLastRunKey, dt.toIso8601String());
 }
 
 /// Verifica se já disparou hoje (evita re-disparo após reinício no mesmo dia).
 /// Usa apenas a data (ignora hora) do último disparo salvo.
-bool alreadyFiredToday(Map<String, Object?> prefs, {DateTime? now}) {
+bool alreadyFiredToday(SharedPreferences prefs, {DateTime? now}) {
   final last = loadLastRun(prefs);
   if (last == null) return false;
   final reference = now ?? DateTime.now();
@@ -96,7 +95,7 @@ bool alreadyFiredToday(Map<String, Object?> prefs, {DateTime? now}) {
 DateTime? checkAndGetDueRun({
   required List<DailyTime> times,
   required Set<DateTime> holidays,
-  required Map<String, Object?> prefs,
+  required SharedPreferences prefs,
   DateTime? now,
   Duration tolerance = const Duration(minutes: 1),
 }) {
