@@ -16,9 +16,6 @@ import 'presentation/pages/logs_page.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Inicializa logger (cria diretório de logs)
-  await Logger.instance.init();
-
   // Inicializa WorkManager para agendamento em background
   await initializeSchedulerService();
 
