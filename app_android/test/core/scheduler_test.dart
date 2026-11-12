@@ -2,6 +2,8 @@
 // Testes unitários para scheduler.dart — espelham test_scheduler.py
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
 import 'package:app_android/core/scheduler.dart';
 import 'package:app_android/core/models.dart';
 
@@ -65,54 +67,49 @@ void main() {
     });
 
     test('mesmo dia, próximo horário futuro', () {
-      // 2026-01-05 é segunda-feira
-      final now = DateTime(2026, 1, 5, 8, 0); // antes das 9h
+      final now = DateTime(2026, 1, 5, 8, 0);
       final next = nextRun(times, now: now);
       expect(next, equals(DateTime(2026, 1, 5, 9, 0)));
     });
 
     test('mesmo dia, pula horários passados', () {
-      final now = DateTime(2026, 1, 5, 10, 0); // depois das 9h, antes das 13h
+      final now = DateTime(2026, 1, 5, 10, 0);
       final next = nextRun(times, now: now);
       expect(next, equals(DateTime(2026, 1, 5, 13, 0)));
     });
 
     test('pula para o próximo dia útil se todos horários passaram', () {
-      final now = DateTime(2026, 1, 5, 18, 0); // depois das 17:30
+      final now = DateTime(2026, 1, 5, 18, 0);
       final next = nextRun(times, now: now);
-      // 2026-01-06 é terça-feira
       expect(next, equals(DateTime(2026, 1, 6, 9, 0)));
     });
 
     test('pula fim de semana', () {
-      // 2026-01-09 é sexta-feira, 18:00 -> próximo dia útil é 2026-01-12 (segunda)
-      final now = DateTime(2026, 1, 9, 18, 0);
+      final now = DateTime(2026, 1, 9, 18, 0); // sexta
       final next = nextRun(times, now: now);
-      expect(next, equals(DateTime(2026, 1, 12, 9, 0)));
+      expect(next, equals(DateTime(2026, 1, 12, 9, 0))); // segunda
     });
 
     test('pula feriado', () {
-      // 2026-01-01 é feriado (quinta), next run deve pular para 2026-01-02 (sexta)
       final now = DateTime(2025, 12, 31, 18, 0);
       final next = nextRun(times, now: now, holidays: holidays);
       expect(next, equals(DateTime(2026, 1, 2, 9, 0)));
     });
 
-    test('feriado no fim de semana não afeta (já é fim de semana)', () {
-      // 2026-01-03 é sábado, 2026-01-04 domingo
+    test('feriado no fim de semana não afeta', () {
       final holidaysWeekend = {DateTime(2026, 1, 3)};
       final now = DateTime(2026, 1, 2, 18, 0); // sexta
       final next = nextRun(times, now: now, holidays: holidaysWeekend);
-      // Deve ir para segunda 2026-01-05
       expect(next, equals(DateTime(2026, 1, 5, 9, 0)));
     });
   });
 
   group('loadLastRun / saveLastRun / alreadyFiredToday', () {
-    late Map<String, Object?> prefs;
+    late SharedPreferences prefs;
 
-    setUp(() {
-      prefs = <String, Object?>{};
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      prefs = await SharedPreferences.getInstance();
     });
 
     test('loadLastRun retorna null se não salvo', () {
@@ -143,34 +140,35 @@ void main() {
   });
 
   group('checkAndGetDueRun', () {
-    late Map<String, Object?> prefs;
+    late SharedPreferences prefs;
     final times = [DailyTime(9, 0), DailyTime(13, 0)];
     final holidays = <DateTime>{};
 
-    setUp(() {
-      prefs = <String, Object?>{};
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      prefs = await SharedPreferences.getInstance();
     });
 
     test('retorna disparo se dentro da tolerância e não disparou hoje', () {
-      final now = DateTime(2026, 1, 5, 9, 0, 30); // 30s depois das 9h
+      final now = DateTime(2026, 1, 5, 9, 0, 30);
       final due = checkAndGetDueRun(
         times: times,
         holidays: holidays,
         prefs: prefs,
         now: now,
-        tolerance: Duration(minutes: 1),
+        tolerance: const Duration(minutes: 1),
       );
       expect(due, equals(DateTime(2026, 1, 5, 9, 0)));
     });
 
     test('retorna null se fora da tolerância', () {
-      final now = DateTime(2026, 1, 5, 9, 2); // 2min depois
+      final now = DateTime(2026, 1, 5, 9, 2);
       final due = checkAndGetDueRun(
         times: times,
         holidays: holidays,
         prefs: prefs,
         now: now,
-        tolerance: Duration(minutes: 1),
+        tolerance: const Duration(minutes: 1),
       );
       expect(due, isNull);
     });
@@ -183,7 +181,7 @@ void main() {
         holidays: holidays,
         prefs: prefs,
         now: now,
-        tolerance: Duration(minutes: 1),
+        tolerance: const Duration(minutes: 1),
       );
       expect(due, isNull);
     });
