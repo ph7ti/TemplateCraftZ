@@ -1,30 +1,25 @@
 # Migração web (Python) -> Android com Flutter
 
-## Estado atual (run 17 verde)
-App reconstruído começando pela INTERFACE, sem plugins nativos no boot (o APK anterior fechava sozinho, provavelmente por `flutter_secure_storage` + `flutter_background_service` inicializados no `main`).
-Estrutura nova:
-- `lib/main.dart` mínimo: só `MaterialApp` + `DashboardPage`.
-- `lib/presentation/pages/dashboard_page.dart`: réplica da tela web (Ações: Enviar agora/Dry-run/Agendar em minutos; Agendamentos dia+horário; Últimos registros em DataTable).
-- `lib/presentation/pages/config_page.dart`: configuração em arquivo local.
-- `lib/core/store.dart`: estado em arquivos (`Directory.systemTemp/nexus`, config.json, log_YYYY_MM.csv, agenda.json) — zero plugin.
+## Estado: build verde (run 21), APK 24.7 MB
+App reconstruído pela interface; nada de plugin nativo. Só Dart puro (`http`).
+- `lib/main.dart`: `MaterialApp` + `DashboardPage`, sem serviços no boot.
+- `lib/presentation/pages/dashboard_page.dart`: réplica da tela web (Ações, Agendamentos dia/hora, Últimos registros) + ticker de 30s (`enableTicker`, desligado em testes).
+- `lib/core/post_core.dart`: captcha GET (cookie ASPCAPTCHA) -> POST login com os campos exatos do Python (`acao, txtValor, txtSenha, cboCampo, chkAdicPer/Ins/Emb, LOCALIZACAO, captchacode, cboLocal`) -> avaliação por marcadores.
+- `lib/core/store.dart`: config.json, log_YYYY_MM.csv (CSV com aspas), agenda.json, last_run.json em `Directory.systemTemp/nexus`; `submit`, `runDueCheck`; `clientFactory` injetável para testes.
 - `lib/core/{models,scheduler,session,validation}.dart`: lógica pura.
-- pubspec: **apenas** `flutter` SDK como dependência.
-APK release ~24 MB: artifact `app-release-apk` em run 17.
 
-## Limites do aparelho (arm64)
-- SDK Flutter oficial Linux é x86-64 e NÃO executa no celular. Build só no GitHub Actions (ubuntu).
-- SDK: `https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_<versao>-stable.tar.xz`. Extrair com `python3 subprocess.run(["tar",...])` (tar -C falha no bash).
-- Pasta executável: `HARNESS_SCRATCH`.
+## Aprendizados de teste
+- `testWidgets` roda em relógio falso: I/O real pendura/esvazia. Não testar fluxo de arquivo/rede via widget; cobrir em teste puro (`store_test`).
+- `flutter analyze` falha com warnings: workflow usa `--no-fatal-infos --no-fatal-warnings`.
+- CSV precisa de quoting (mensagens com vírgula quebravam as colunas).
 
-## Repositório / CI
-- `https://github.com/ph7ti/Nexus`, branch main; token precisa de `repo` + `workflow`.
-- Logs: `GET /repos/ph7ti/Nexus/actions/jobs/<id>/logs`; artefatos: `/actions/runs/<id>/artifacts`.
+## Ambiente / CI
+- Device arm64: SDK Flutter x86-64 NÃO roda no celular. Build só no GitHub Actions.
+- Flutter 3.50 exige Gradle >= 9.5.0, AGP >= 9.1.1, Kotlin >= 2.2.20.
+- Repo `ph7ti/Nexus`; logs via `/actions/jobs/<id>/logs`, artefato `app-release-apk`.
 
-## Compatibilidade descoberta
-- Flutter 3.50 do CI exige Gradle >= 9.5.0, AGP >= 9.1.1, Kotlin >= 2.2.20.
-- `workmanager` 0.5.2 usa v1 embedding -> não compila. `http_retry` descontinuado.
-- `flutter analyze` falha também com warnings: workflow usa `--no-fatal-infos --no-fatal-warnings`.
-- Testes de widget não devem depender de SnackBar: asserção por `AppStore`.
-
-## Próxima etapa
-Adicionar recursos UM a UM (HTTP captcha/login, logs CSV reais, agendamentos em background) validando o APK após cada adição.
+## Próximos
+1. Validar HTTP real contra o sistema de ponto (configurar e usar Enviar agora).
+2. Webhook Adaptive Card (Teams) após o envio.
+3. Agendamento com app fechado: foreground service, introduzido com cuidado.
+4. Ícone/splash definitivos; assinatura release.

@@ -76,7 +76,7 @@ void main() {
       expect(logs.first.status, 'dry-run');
     });
 
-    test('registra status e resultado da resposta', () async {
+    test('registra status e mantém não confirmado sem marcadores', () async {
       await store.saveConfig(const ConfigData(
         cpf: '12345678901',
         senha: 'x',
@@ -89,11 +89,31 @@ void main() {
 
       final message = await store.submit();
 
-      expect(message, contains('Sucesso'));
+      expect(message, contains('sem confirmação'));
       final logs = await store.readLogs();
       expect(logs.first.status, '200');
-      expect(logs.first.outcome, 'success');
+      expect(logs.first.outcome, 'unknown');
       expect(logs.first.attempts, '1');
+    });
+
+    test('confirma quando o marcador de sucesso aparece', () async {
+      await store.saveConfig(const ConfigData(
+        cpf: '12345678901',
+        senha: 'x',
+        targetUrl: 'https://ponto.exemplo.com',
+        successMarkers: ['Registro efetuado'],
+        errorMarkers: ['inválido'],
+      ));
+      store.clientFactory = () => MockClient((request) async {
+            if (request.method == 'GET') return http.Response('', 200);
+            return http.Response('<p>Registro efetuado</p>', 200);
+          });
+
+      final message = await store.submit();
+
+      expect(message, contains('Sucesso confirmado'));
+      final logs = await store.readLogs();
+      expect(logs.first.outcome, 'success');
     });
 
     test('falha de rede é registrada', () async {
@@ -155,6 +175,7 @@ void main() {
       expect(fired, 1);
       final logs = await store.readLogs();
       expect(logs.first.status, '200');
+      expect(logs.first.outcome, 'unknown');
     });
 
     test('não executa quando a configuração está incompleta', () async {

@@ -16,6 +16,12 @@ const _config = ConfigData(
   errorMarkers: ['erro'],
 );
 
+const _configSemMarcadores = ConfigData(
+  cpf: '12345678901',
+  senha: 'segredo',
+  targetUrl: 'https://ponto.exemplo.com',
+);
+
 void main() {
   group('normalizeBaseUrl', () {
     test('adiciona esquema quando ausente', () {
@@ -40,6 +46,14 @@ void main() {
         'set-cookie': 'outro=1; path=/',
       });
       expect(extractCookie(response, 'ASPCAPTCHA'), isNull);
+    });
+  });
+
+  group('excerptBody', () {
+    test('achata espaços e trunca', () {
+      expect(excerptBody('a\n\n  b   c'), 'a b c');
+      expect(excerptBody('x' * 300).endsWith('…'), isTrue);
+      expect(excerptBody(''), '');
     });
   });
 
@@ -71,7 +85,7 @@ void main() {
       expect(outcome.message, contains('captcha'));
     });
 
-    test('sucesso envia cookie do captcha e campos do formulário', () async {
+    test('sucesso envia cookie e campos do formulário', () async {
       late http.Request captured;
 
       final client = MockClient((request) async {
@@ -87,13 +101,42 @@ void main() {
       final outcome = await executarPost(config: _config, client: client);
 
       expect(outcome.result.ok, isTrue);
+      expect(outcome.confirmed, isTrue);
       expect(outcome.status, '200');
+      expect(outcome.captchaCookie, 'XYZ987');
+
       expect(captured.method, 'POST');
       expect(captured.bodyFields['captchacode'], 'XYZ987');
       expect(captured.bodyFields['txtValor'], '12345678901');
       expect(captured.bodyFields['txtSenha'], 'segredo');
       expect(captured.bodyFields['cboLocal'], '5469');
       expect(captured.headers['Origin'], 'https://ponto.exemplo.com');
+      // O servidor espera o cookie do captcha junto do formulário.
+      expect(captured.headers['Cookie'], contains('ASPCAPTCHA=XYZ987'));
+    });
+
+    test('cookie é preservado quando o captcha redireciona', () async {
+      late http.Request captured;
+
+      final client = MockClient((request) async {
+        if (request.url.path == '/captcha.asp') {
+          return http.Response('', 302, headers: {
+            'location': '/captcha2.asp',
+            'set-cookie': 'ASPCAPTCHA=REDIR1; path=/',
+          });
+        }
+        if (request.url.path == '/captcha2.asp') {
+          return http.Response('', 200);
+        }
+        captured = request;
+        return http.Response('sucesso', 200);
+      });
+
+      final outcome = await executarPost(config: _config, client: client);
+
+      expect(outcome.captchaCookie, 'REDIR1');
+      expect(captured.headers['Cookie'], contains('ASPCAPTCHA=REDIR1'));
+      expect(captured.bodyFields['captchacode'], 'REDIR1');
     });
 
     test('marcador de erro na resposta vira falha', () async {
@@ -106,24 +149,33 @@ void main() {
 
       expect(outcome.result.ok, isFalse);
       expect(outcome.message, contains('erro'));
+      expect(outcome.confirmed, isFalse);
     });
 
-    test('sem marcador de sucesso configurado aceita 2xx', () async {
+    test('2xx sem marcadores fica não confirmado', () async {
       final client = MockClient((request) async {
         if (request.method == 'GET') return http.Response('', 200);
         return http.Response('qualquer coisa', 200);
       });
 
-      final outcome = await executarPost(
-        config: const ConfigData(
-          cpf: '1',
-          senha: '2',
-          targetUrl: 'https://a.com',
-        ),
-        client: client,
-      );
+      final outcome =
+          await executarPost(config: _configSemMarcadores, client: client);
 
       expect(outcome.result.ok, isTrue);
+      expect(outcome.confirmed, isFalse);
+      expect(outcome.message, contains('não confirmado'));
+    });
+
+    test('2xx com marcador configurado é confirmado', () async {
+      final client = MockClient((request) async {
+        if (request.method == 'GET') return http.Response('', 200);
+        return http.Response('registro efetuado com sucesso', 200);
+      });
+
+      final outcome = await executarPost(config: _config, client: client);
+
+      expect(outcome.result.ok, isTrue);
+      expect(outcome.confirmed, isTrue);
     });
 
     test('erro de login 401 é falha', () async {

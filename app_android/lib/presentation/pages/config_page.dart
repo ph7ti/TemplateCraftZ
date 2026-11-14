@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
 import '../../core/store.dart';
+import '../../core/validation.dart';
 import '../widgets/app_card.dart';
 
 class ConfigPage extends StatefulWidget {
@@ -24,6 +25,8 @@ class _ConfigPageState extends State<ConfigPage> {
   final _localCode = TextEditingController();
   final _fieldCode = TextEditingController();
   final _actionCode = TextEditingController();
+  final _successMarkers = TextEditingController();
+  final _errorMarkers = TextEditingController();
   final _schedule = TextEditingController();
   final _holidays = TextEditingController();
 
@@ -49,6 +52,8 @@ class _ConfigPageState extends State<ConfigPage> {
       _localCode,
       _fieldCode,
       _actionCode,
+      _successMarkers,
+      _errorMarkers,
       _schedule,
       _holidays,
     ]) {
@@ -70,6 +75,8 @@ class _ConfigPageState extends State<ConfigPage> {
       _localCode.text = config.localCode;
       _fieldCode.text = config.fieldCode;
       _actionCode.text = config.actionCode;
+      _successMarkers.text = config.successMarkers.join(', ');
+      _errorMarkers.text = config.errorMarkers.join(', ');
       _schedule.text = config.schedule;
       _holidays.text = config.holidays;
       _loading = false;
@@ -84,8 +91,8 @@ class _ConfigPageState extends State<ConfigPage> {
         senha: _senha.text,
         targetUrl: _url.text.trim(),
         webhookUrl: _webhook.text.trim(),
-        successMarkers: const [],
-        errorMarkers: const [],
+        successMarkers: parseMarkers(_successMarkers.text),
+        errorMarkers: parseMarkers(_errorMarkers.text),
         captchaPath: _captcha.text.trim().isEmpty ? '/captcha.asp' : _captcha.text.trim(),
         loginPath: _login.text.trim().isEmpty ? '/default.asp' : _login.text.trim(),
         localCode: _localCode.text.trim().isEmpty ? '5469' : _localCode.text.trim(),
@@ -157,6 +164,35 @@ class _ConfigPageState extends State<ConfigPage> {
                 _field(_localCode, 'Código do local', hint: '5469'),
                 _field(_fieldCode, 'Código do campo', hint: '2'),
                 _field(_actionCode, 'Código da ação', hint: '1'),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SectionTitle('Confirmação do registro'),
+                const SizedBox(height: 8),
+                Text(
+                  'O sistema de ponto responde 200 mesmo quando não registra. '
+                  'Informe um trecho que só aparece na resposta de sucesso '
+                  '(por exemplo: "Registro efetuado").',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                ),
+                const SizedBox(height: 12),
+                _field(
+                  _successMarkers,
+                  'Marcadores de sucesso',
+                  hint: 'Registro efetuado, sucesso',
+                ),
+                _field(
+                  _errorMarkers,
+                  'Marcadores de erro',
+                  hint: 'inválido, já registrado',
+                ),
               ],
             ),
           ),

@@ -20,6 +20,9 @@ class PostOutcome {
     required this.message,
     required this.attempts,
     required this.responseBody,
+    this.finalUrl = '',
+    this.confirmed = false,
+    this.captchaCookie = '',
   });
 
   final ApiResult result;
@@ -28,6 +31,16 @@ class PostOutcome {
   final String message;
   final int attempts;
   final String responseBody;
+
+  /// URL final após redirecionamentos do POST.
+  final String finalUrl;
+
+  /// True apenas quando a resposta foi confirmada por marcador de sucesso
+  /// (ou por marcador de erro ausente + marcador de sucesso presente).
+  final bool confirmed;
+
+  /// Valor do cookie ASPCAPTCHA capturado no GET do captcha.
+  final String captchaCookie;
 }
 
 /// Executa o batimento completo.
@@ -39,15 +52,9 @@ Future<PostOutcome> executarPost({
   void Function(String stage)? onStage,
 }) async {
   if (!config.isValidForExecution) {
-    return PostOutcome(
-      result: ApiResult.failure(
-        body: 'Configuração incompleta: CPF, SENHA e URL são obrigatórios.',
-      ),
-      status: '',
-      reason: '',
+    return _failure(
       message: 'Configuração incompleta: CPF, SENHA e URL são obrigatórios.',
       attempts: 0,
-      responseBody: '',
     );
   }
 
@@ -58,27 +65,22 @@ Future<PostOutcome> executarPost({
   // ---------------- 1. GET captcha ----------------
   onStage?.call('captcha');
 
-  http.Response captchaResponse;
-  try {
-    captchaResponse = await client
-        .get(
-          Uri.parse(captchaUrl),
-          headers: {
-            'Referer': base.endsWith('/') ? base : '$base/',
-            ...kSecFetchHeaders,
-          },
-        )
-        .timeout(const Duration(seconds: 15));
-  } on TimeoutException {
+  final captcha = await _getFollowingCookies(
+    client: client,
+    url: Uri.parse(captchaUrl),
+    headers: {
+      'Referer': '$base/',
+      ...kSecFetchHeaders,
+    },
+  );
+
+  if (captcha?.response == null) {
     return _failure(
-      message: 'Erro captcha: tempo esgotado (${config.captchaPath})',
+      message: 'Erro captcha: ${captcha?.error ?? 'falha de rede'}',
     );
-  } on http.ClientException catch (error) {
-    return _failure(message: 'Erro captcha: ${error.message}');
-  } catch (error) {
-    return _failure(message: 'Erro captcha: $error');
   }
 
+  final captchaResponse = captcha!.response!;
   if (captchaResponse.statusCode >= 400) {
     return _failure(
       message: 'Erro captcha: ${captchaResponse.statusCode}',
@@ -87,7 +89,7 @@ Future<PostOutcome> executarPost({
     );
   }
 
-  final captchaCookie = extractCookie(captchaResponse, 'ASPCAPTCHA') ?? '';
+  final captchaCookie = captcha.cookies['ASPCAPTCHA'] ?? '';
 
   // ---------------- 2. POST login ----------------
   onStage?.call('login');
@@ -105,20 +107,25 @@ Future<PostOutcome> executarPost({
     'cboLocal': config.localCode,
   };
 
+  final postHeaders = buildPostHeaders(baseUrl: base, postUrl: loginUrl);
+  if (captcha.cookies.isNotEmpty) {
+    // O servidor espera o cookie do captcha junto com o formulário.
+    postHeaders['Cookie'] = captcha.cookies.entries
+        .map((entry) => '${entry.key}=${entry.value}')
+        .join('; ');
+  }
+
   http.Response loginResponse;
   try {
     loginResponse = await client
         .post(
           Uri.parse(loginUrl),
-          headers: buildPostHeaders(baseUrl: base, postUrl: loginUrl),
+          headers: postHeaders,
           body: fields,
         )
         .timeout(const Duration(seconds: 20));
   } on TimeoutException {
-    return _failure(
-      message: 'Erro login: tempo esgotado (${config.loginPath})',
-      attempts: 0,
-    );
+    return _failure(message: 'Erro login: tempo esgotado', attempts: 0);
   } on http.ClientException catch (error) {
     return _failure(message: 'Erro login: ${error.message}', attempts: 0);
   } catch (error) {
@@ -137,23 +144,76 @@ Future<PostOutcome> executarPost({
 
   final status = '${loginResponse.statusCode}';
   final reason = loginResponse.reasonPhrase ?? '';
+  final finalUrl = loginResponse.request?.url.toString() ?? loginUrl;
+  final hasSuccessMarkers = config.successMarkers.isNotEmpty;
+  final confirmed = evaluation.ok && hasSuccessMarkers;
+
+  var message = evaluation.message;
+  if (evaluation.ok && !hasSuccessMarkers) {
+    message = 'HTTP $status sem marcadores de sucesso configurados: '
+        'envio não confirmado';
+  }
 
   return PostOutcome(
     result: evaluation.ok
-        ? ApiResult.success(
-            body: evaluation.message,
-            statusCode: loginResponse.statusCode,
-          )
-        : ApiResult.failure(
-            body: evaluation.message,
-            statusCode: loginResponse.statusCode,
-          ),
+        ? ApiResult.success(body: message, statusCode: loginResponse.statusCode)
+        : ApiResult.failure(body: message, statusCode: loginResponse.statusCode),
     status: status,
     reason: reason,
-    message: evaluation.message,
+    message: message,
     attempts: 1,
     responseBody: loginResponse.body,
+    finalUrl: finalUrl,
+    confirmed: confirmed,
+    captchaCookie: captchaCookie,
   );
+}
+
+/// Resposta do captcha com os cookies coletados ao longo dos redirecionamentos.
+class _CaptchaResult {
+  const _CaptchaResult({this.response, this.cookies = const {}, this.error});
+
+  final http.Response? response;
+  final Map<String, String> cookies;
+  final String? error;
+}
+
+/// GET seguindo redirecionamentos manualmente para não perder Set-Cookie.
+Future<_CaptchaResult?> _getFollowingCookies({
+  required http.Client client,
+  required Uri url,
+  required Map<String, String> headers,
+  int maxHops = 5,
+}) async {
+  var current = url;
+  final cookies = <String, String>{};
+
+  try {
+    for (var hop = 0; hop <= maxHops; hop++) {
+      final request = http.Request('GET', current)..headers.addAll(headers);
+      final streamed =
+          await client.send(request).timeout(const Duration(seconds: 15));
+      final response = await http.Response.fromStream(streamed);
+
+      cookies.addAll(cookiesFrom(response));
+
+      final location = response.headers['location'];
+      final isRedirect = response.statusCode >= 300 &&
+          response.statusCode < 400 &&
+          location != null;
+      if (!isRedirect || hop == maxHops) {
+        return _CaptchaResult(response: response, cookies: cookies);
+      }
+      current = current.resolve(location);
+    }
+    return const _CaptchaResult(error: 'redirecionamentos demais');
+  } on TimeoutException {
+    return const _CaptchaResult(error: 'tempo esgotado');
+  } on http.ClientException catch (error) {
+    return _CaptchaResult(error: error.message);
+  } catch (error) {
+    return _CaptchaResult(error: '$error');
+  }
 }
 
 PostOutcome _failure({
@@ -183,12 +243,29 @@ String normalizeBaseUrl(String url) {
   return value;
 }
 
-/// Extrai um cookie do header Set-Cookie sem depender de jar externo.
-String? extractCookie(http.Response response, String name) {
-  final raw = response.headers['set-cookie'];
-  if (raw == null || raw.isEmpty) return null;
-  final match = RegExp('(?:^|[,\\s])${RegExp.escape(name)}=([^;,]*)').firstMatch(raw);
-  final value = match?.group(1)?.trim();
-  if (value == null || value.isEmpty) return null;
-  return value;
+/// Cookies de uma resposta, vindos de headers Set-Cookie.
+Map<String, String> cookiesFrom(http.Response response) {
+  final out = <String, String>{};
+  final values = response.headersSplitValues['set-cookie'] ??
+      const <String>[];
+  for (final raw in values) {
+    final first = raw.split(';').first;
+    final index = first.indexOf('=');
+    if (index <= 0) continue;
+    final name = first.substring(0, index).trim();
+    final value = first.substring(index + 1).trim();
+    if (name.isNotEmpty && value.isNotEmpty) out[name] = value;
+  }
+  return out;
+}
+
+/// Extrai um cookie específico de uma resposta.
+String? extractCookie(http.Response response, String name) =>
+    cookiesFrom(response)[name];
+
+/// Primeira linha útil do corpo, para diagnóstico no log.
+String excerptBody(String body, {int max = 180}) {
+  final flat = body.replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (flat.isEmpty) return '';
+  return flat.length > max ? '${flat.substring(0, max)}…' : flat;
 }

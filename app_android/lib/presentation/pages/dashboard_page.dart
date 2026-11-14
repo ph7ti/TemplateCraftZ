@@ -563,19 +563,36 @@ class _OutcomeChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ok = outcome == 'success';
+    late final Color color;
+    late final String label;
+
+    switch (outcome) {
+      case 'success':
+        color = Colors.greenAccent;
+        label = 'ok';
+        break;
+      case 'unknown':
+        color = Colors.amber;
+        label = 'incerto';
+        break;
+      case 'failure':
+        color = Colors.redAccent;
+        label = 'falha';
+        break;
+      default:
+        color = Theme.of(context).colorScheme.onSurfaceVariant;
+        label = outcome;
+    }
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
-        color: ok ? Colors.green.withValues(alpha: 0.2) : Colors.red.withValues(alpha: 0.2),
+        color: color.withValues(alpha: 0.2),
         borderRadius: BorderRadius.circular(10),
       ),
       child: Text(
-        ok ? 'ok' : outcome,
-        style: TextStyle(
-          fontSize: 12,
-          color: ok ? Colors.greenAccent : Colors.redAccent,
-        ),
+        label,
+        style: TextStyle(fontSize: 12, color: color),
       ),
     );
   }

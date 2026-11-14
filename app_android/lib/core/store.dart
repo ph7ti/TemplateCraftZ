@@ -192,16 +192,31 @@ class AppStore {
         client: client,
         onStage: onStage,
       );
+
+      final ok = outcome.result.ok;
+      final logOutcome = ok
+          ? (outcome.confirmed ? 'success' : 'unknown')
+          : 'failure';
+      final detail = excerptBody(outcome.responseBody);
+      final logMessage =
+          detail.isEmpty ? outcome.message : '${outcome.message} | $detail';
+
       await _log(
         status: outcome.status,
-        outcome: outcome.result.ok ? 'success' : 'failure',
-        message: outcome.message,
+        outcome: logOutcome,
+        message: logMessage,
         attempts: outcome.attempts,
       );
-      return outcome.result.ok
-          ? 'Sucesso: ${outcome.message} (HTTP ${outcome.status})'
-          : 'Falha: ${outcome.message}'
-              '${outcome.status.isEmpty ? '' : ' (HTTP ${outcome.status})'}';
+
+      if (!ok) {
+        final status = outcome.status.isEmpty ? '' : ' (HTTP ${outcome.status})';
+        return 'Falha: ${outcome.message}$status';
+      }
+      if (outcome.confirmed) {
+        return 'Sucesso confirmado: ${outcome.message} (HTTP ${outcome.status})';
+      }
+      return 'HTTP ${outcome.status}, sem confirmação. '
+          'Configure os marcadores de sucesso para validar o registro.';
     } finally {
       client.close();
     }
