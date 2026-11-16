@@ -1,39 +1,44 @@
 # Migração web (Python) -> Android com Flutter
 
-## Estado: build verde (run 24), 56 testes, APK 24.7 MB
+## Estado: build verde (run 25), 64 testes, APK 24.7 MB
 
-## Protocolo REAL do ponto (medido no endpoint, 2 POSTs)
-Site: `https://agility.nexusweb.com.br` (IIS/ASP clássico).
-- GET `captcha.asp` → imagem BMP e cookies `ASPCAPTCHA` (4 chars, é o próprio código) + `ASPSESSIONID...`.
-- POST `default.asp` (AJAX jQuery) com `acao=1, txtValor=<CPF>, txtSenha=..., cboCampo=2 (CPF), chkAdicPer/Ins/Emb=0, LOCALIZACAO='', captchacode=<ASPCAPTCHA>, cboLocal=5469 (REP VIRTUAL)`.
-- Resposta de SUCESSO: `expecifico:PontoRegistrado-<hora>`.
-- Resposta de FALHA: `2-Atenção!-CPF ou senha inválida.` (HTTP 200 nos dois casos!).
-- Sucesso/falha NUNCA pode ser inferido do status HTTP.
+## Protocolo REAL do ponto (validado ao vivo)
+`https://agility.nexusweb.com.br` (IIS/ASP clássico, jQuery XHR).
+- GET `captcha.asp` → imagem BMP; cookies `ASPCAPTCHA` (4 chars = o código) e `ASPSESSIONID`.
+- POST `default.asp` com `acao=1, txtValor=<CPF>, txtSenha=..., cboCampo=2, chkAdicPer/Ins/Emb=0, LOCALIZACAO='', captchacode=<ASPCAPTCHA>, cboLocal=5469`.
+- SUCESSO: `expecifico:PontoRegistrado-<hora>` (HTTP 200).
+- FALHA: `2-Atenção!-CPF ou senha inválida.` (HTTP 200 também).
 
-## Teste real feito (16/11/2026)
-- Credenciais fornecidas pelo usuário (CPF 08691131608 / senha 4T0M0S) → recusadas.
-- Segundo POST com senha "4T0M0" (último char removido) → mesma mensagem.
-- Conclusão: o servidor recusou as credenciais nas duas tentativas; não repetir POSTs.
-- Histórico `Nexus/logs/*.csv` mostra `Status 200 / ok` com attempts=4: o app Python SEMPRE reportou falso sucesso (fallback 2xx). Nunca houve verificação real.
+## Testes reais (16/11/2026)
+- senha errada `4T0M0S` → recusa; senha sem último char → recusa.
+- senha correta `4t0m0s` (minúsculas) → **`expecifico:PontoRegistrado-14:30`**. Sucesso confirmado.
+- Webhook Power Automate (URL do usuário) → HTTP 202.
 
-## Regras implementadas no app
-- `kBuiltInSuccessMarkers = ['PontoRegistrado', 'Ponto registrado']`
-- `kBuiltInErrorMarkers = ['CPF ou senha inválida', 'Preencha todos os campos', 'Ocorreu um erro inesperado']`
-- Classificação: erro explícito > sucesso > 2xx sem marca = `unknown` (chip "incerto").
-- POST envia `X-Requested-With: XMLHttpRequest`, `Origin`, `Referer`, `Cookie` (ASPCAPTCHA + sessão).
-- GET do captcha segue redirects manualmente para não perder Set-Cookie.
+## Headers (paridade com navegador)
+- GET captcha: UA Chrome, Accept de navegação, Accept-Language, Upgrade-Insecure-Requests, Referer default.asp, Sec-Fetch-Site same-origin / Mode no-cors / Dest image.
+- POST: UA Chrome + Accept-Language explícitos (senão dart:io anuncia "Dart/x"), Accept `*/*`, X-Requested-With, Origin, Referer, Content-Type form; charset=UTF-8, Sec-Fetch-Site same-origin / Mode cors / Dest empty, Cookie com ASPCAPTCHA + sessão.
+- `Accept-Encoding`/`Connection` ficam com o HttpClient do Dart (equivalente ao requests).
 
-## Arquivos
-- `lib/core/post_core.dart`: fluxo + `PostOutcome{confirmed, finalUrl, captchaCookie}` + `registeredTime`, `firstMatch`, `excerptBody`.
-- `lib/core/store.dart`: config.json/log CSV/agenda.json/last_run.json em `Directory.systemTemp/nexus`; `clientFactory` injetável.
-- `lib/presentation/pages/dashboard_page.dart`: réplica da tela web + ticker 30s (`enableTicker`).
-- `lib/presentation/pages/config_page.dart`: credenciais, protocolo, marcadores extras, agenda.
+## Classificação de resultado
+- erro explícito > `PontoRegistrado` > 2xx sem marca = `unknown` (chip "incerto").
+- Nunca reportar sucesso só por HTTP 200 (histórico Python fazia isso: logs antigos "Status 200/ok" eram falsos).
 
-## Testes/CI
-- `testWidgets` = relógio falso: I/O real não completa; fluxo só em testes puros.
-- `flutter analyze` falha com warnings: workflow usa `--no-fatal-infos --no-fatal-warnings`.
+## Webhook
+- `lib/core/webhook.dart`: Adaptive Card 1.5 idêntico ao `send_webhook.py`, envelope `attachments`.
+- Enviado após cada batimento; `webhook_ok` gravado no CSV; mensagem na UI indica "webhook enviado/falhou".
+- `webhookClientFactory` injetável em testes.
+
+## Estrutura
+- `lib/core/post_core.dart` (fluxo), `store.dart` (arquivos em systemTemp/nexus), `session.dart` (headers), `webhook.dart`, `models/scheduler/validation`.
+- `lib/presentation/pages/dashboard_page.dart` (réplica da tela web + ticker 30s), `config_page.dart`.
+
+## CI/ambiente
+- Celular arm64: SDK Flutter x86-64 não roda; build no GitHub Actions.
 - Flutter 3.50 exige Gradle >= 9.5.0, AGP >= 9.1.1, Kotlin >= 2.2.20.
-- Celular arm64: SDK Flutter x86-64 não roda; build só no GitHub Actions.
+- `flutter analyze` falha com warnings → workflow usa `--no-fatal-infos --no-fatal-warnings`.
+- `testWidgets` usa relógio falso: não testar I/O real ali.
 
-## Pendência principal
-Credenciais recusadas pelo site. Usuário precisa confirmar senha (0 vs O) / CPF / tipo de identificação. Sem POST novo até confirmação.
+## Próximos
+1. Instalar APK e validar no aparelho (senha correta).
+2. Agendamento com app fechado (foreground service) — introduzir isolado.
+3. Ícone/splash e assinatura release.

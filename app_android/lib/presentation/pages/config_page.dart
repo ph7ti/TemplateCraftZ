@@ -1,9 +1,16 @@
 // lib/presentation/pages/config_page.dart
-// Configuração simples baseada em arquivo local (sem plugins nativos).
+// Configuração: credenciais, protocolo, marcadores, agenda, lembretes e headers.
 
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import '../../core/header_profile.dart';
 import '../../core/models.dart';
+import '../../core/reminders.dart';
 import '../../core/store.dart';
 import '../../core/validation.dart';
 import '../widgets/app_card.dart';
@@ -29,10 +36,15 @@ class _ConfigPageState extends State<ConfigPage> {
   final _errorMarkers = TextEditingController();
   final _schedule = TextEditingController();
   final _holidays = TextEditingController();
+  final _reminders = TextEditingController();
+  final _headers = TextEditingController();
 
   bool _loading = true;
   bool _saving = false;
   bool _obscure = true;
+  bool _remindersEnabled = false;
+  String? _headerInfo;
+  String? _reminderInfo;
 
   @override
   void initState() {
@@ -56,6 +68,8 @@ class _ConfigPageState extends State<ConfigPage> {
       _errorMarkers,
       _schedule,
       _holidays,
+      _reminders,
+      _headers,
     ]) {
       c.dispose();
     }
@@ -79,8 +93,20 @@ class _ConfigPageState extends State<ConfigPage> {
       _errorMarkers.text = config.errorMarkers.join(', ');
       _schedule.text = config.schedule;
       _holidays.text = config.holidays;
+      _reminders.text = config.reminders;
+      _remindersEnabled = config.remindersEnabled;
+      _headers.text = config.headerProfile;
       _loading = false;
+      _refreshHeaderInfo();
     });
+  }
+
+  void _refreshHeaderInfo() {
+    final profile = HeaderProfile.parse(_headers.text);
+    _headerInfo = profile.isEmpty
+        ? 'Nenhum header detectado.'
+        : '${profile.length} headers (${profile.source})'
+            '${profile.userAgent == null ? '' : ' · UA: ${profile.userAgent}'}';
   }
 
   Future<void> _save() async {
@@ -100,11 +126,32 @@ class _ConfigPageState extends State<ConfigPage> {
         actionCode: _actionCode.text.trim().isEmpty ? '1' : _actionCode.text.trim(),
         schedule: _schedule.text.trim(),
         holidays: _holidays.text.trim(),
+        reminders: _reminders.text.trim(),
+        remindersEnabled: _remindersEnabled,
+        headerProfile: _headers.text.trim(),
       );
       await AppStore.instance.saveConfig(config);
+
+      if (config.remindersEnabled) {
+        final granted = await ReminderService.instance.requestPermissions();
+        final count = await ReminderService.instance
+            .scheduleDaily(config.parsedReminderTimes);
+        _reminderInfo = granted
+            ? '$count lembrete(s) agendado(s).'
+            : 'Permissão de notificação negada.';
+      } else {
+        await ReminderService.instance.cancelAll();
+        _reminderInfo = 'Lembretes desativados.';
+      }
+
       if (!mounted) return;
+      setState(() {});
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Configuração salva.')),
+        SnackBar(
+          content: Text(
+            'Configuração salva. ${_reminderInfo ?? ''}',
+          ),
+        ),
       );
       Navigator.of(context).pop(true);
     } catch (error) {
@@ -115,6 +162,73 @@ class _ConfigPageState extends State<ConfigPage> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  Future<void> _testReminder() async {
+    final ok = await ReminderService.instance.requestPermissions();
+    await ReminderService.instance.showResult(
+      'Notificação de teste. Tudo pronto para avisar na hora do ponto.',
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(ok
+            ? 'Notificação de teste enviada.'
+            : 'Permissão negada. Ative as notificações nas configurações do Android.'),
+      ),
+    );
+  }
+
+  Future<void> _pasteHeaders() async {
+    try {
+      final data = await Clipboard.getData(Clipboard.kTextPlain);
+      final text = data?.text ?? '';
+      if (text.isEmpty) {
+        _toast('Área de transferência vazia.');
+        return;
+      }
+      setState(() {
+        _headers.text = text;
+        _refreshHeaderInfo();
+      });
+    } catch (error) {
+      _toast('Não foi possível colar: $error');
+    }
+  }
+
+  Future<void> _importHeaderFile() async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.any,
+        withData: true,
+      );
+      if (result == null || result.files.isEmpty) return;
+
+      final file = result.files.single;
+      String content;
+      if (file.bytes != null) {
+        content = utf8.decode(file.bytes!, allowMalformed: true);
+      } else if (file.path != null) {
+        content = await File(file.path!).readAsString();
+      } else {
+        _toast('Não foi possível ler o arquivo.');
+        return;
+      }
+
+      setState(() {
+        _headers.text = content;
+        _refreshHeaderInfo();
+      });
+    } catch (error) {
+      _toast('Falha ao importar arquivo: $error');
+    }
+  }
+
+  void _toast(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
   }
 
   @override
@@ -146,7 +260,7 @@ class _ConfigPageState extends State<ConfigPage> {
                 ),
                 _field(_url, 'URL do sistema de ponto',
                     keyboard: TextInputType.url,
-                    hint: 'https://ponto.exemplo.com'),
+                    hint: 'https://agility.nexusweb.com.br'),
                 _field(_webhook, 'Webhook (opcional)',
                     keyboard: TextInputType.url),
               ],
@@ -205,6 +319,110 @@ class _ConfigPageState extends State<ConfigPage> {
                 const SizedBox(height: 12),
                 _field(_schedule, 'Horários', hint: '08:45,13:00,14:20,18:00'),
                 _field(_holidays, 'Feriados', hint: '2026-01-01,2026-12-25'),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SectionTitle('Lembretes'),
+                const SizedBox(height: 8),
+                Text(
+                  'Nos horários abaixo o app avisa para bater o ponto, com as '
+                  'opções bater agora, adiar 15 minutos, bater em outro '
+                  'horário ou ignorar.',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                ),
+                const SizedBox(height: 12),
+                _field(_reminders, 'Horários dos lembretes',
+                    hint: '08:40,12:55,17:50'),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Ativar lembretes'),
+                  value: _remindersEnabled,
+                  onChanged: (value) => setState(() => _remindersEnabled = value),
+                ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _testReminder,
+                        icon: const Icon(Icons.notifications_active, size: 18),
+                        label: const Text('Testar notificação'),
+                      ),
+                    ),
+                  ],
+                ),
+                if (_reminderInfo != null) ...[
+                  const SizedBox(height: 8),
+                  Text(_reminderInfo!,
+                      style: Theme.of(context).textTheme.bodySmall),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SectionTitle('Headers do seu navegador'),
+                const SizedBox(height: 8),
+                Text(
+                  'Cole aqui os headers de uma requisição real (botão direito '
+                  'na requisição → Copiar → Copiar como cURL), ou importe um '
+                  'arquivo .txt/.json. O app usa o User-Agent e os demais '
+                  'headers da sua máquina para não parecer um robô.',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _headers,
+                  minLines: 4,
+                  maxLines: 10,
+                  style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                  onChanged: (_) => setState(_refreshHeaderInfo),
+                  decoration: const InputDecoration(
+                    hintText: "curl 'https://...' -H 'User-Agent: ...' -H 'Accept: ...'",
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                if (_headerInfo != null)
+                  Text(_headerInfo!,
+                      style: Theme.of(context).textTheme.bodySmall),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: _pasteHeaders,
+                      icon: const Icon(Icons.content_paste, size: 18),
+                      label: const Text('Colar'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _importHeaderFile,
+                      icon: const Icon(Icons.upload_file, size: 18),
+                      label: const Text('Importar arquivo'),
+                    ),
+                    TextButton.icon(
+                      onPressed: () => setState(() {
+                        _headers.clear();
+                        _refreshHeaderInfo();
+                      }),
+                      icon: const Icon(Icons.clear, size: 18),
+                      label: const Text('Limpar'),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),

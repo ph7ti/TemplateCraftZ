@@ -1,7 +1,7 @@
 name: app_android
 description: App Android nativo em Flutter, migrado de uma aplicação web em Python.
 publish_to: 'none'
-version: 0.2.0+3
+version: 0.3.0+4
 
 environment:
   sdk: '>=3.5.0 <4.0.0'
@@ -12,6 +12,11 @@ dependencies:
   flutter:
     sdk: flutter
   http: ^1.2.0
+  # Lembretes (notificações locais agendadas)
+  flutter_local_notifications: ^19.5.0
+  timezone: ^0.10.1
+  # Importação de arquivo com os headers do usuário
+  file_picker: ^8.3.7
 
 dev_dependencies:
   flutter_test:

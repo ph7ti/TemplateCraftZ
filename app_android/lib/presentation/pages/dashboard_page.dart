@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
+import '../../core/reminders.dart';
 import '../../core/store.dart';
 import '../widgets/app_card.dart';
 import 'config_page.dart';
@@ -43,11 +44,121 @@ class _DashboardPageState extends State<DashboardPage> {
     // Enquanto o app está aberto, verifica a agenda a cada 30s.
     if (widget.enableTicker) {
       _ticker = Timer.periodic(const Duration(seconds: 30), (_) => _tick());
+      WidgetsBinding.instance.addPostFrameCallback((_) => _initReminders());
     }
+  }
+
+  Future<void> _initReminders() async {
+    // Inicialização preguiçosa e protegida: falha do plugin não derruba o app.
+    final service = ReminderService.instance;
+    service.prompt.addListener(_onReminderPrompt);
+
+    final ok = await service.ensureInitialized();
+    if (!ok) return;
+
+    final launched = await service.launchedFromNotification();
+    if (launched && mounted) {
+      await _showReminderDialog();
+    }
+  }
+
+  void _onReminderPrompt() {
+    if (mounted) _showReminderDialog();
+  }
+
+  /// Lembrete: bater agora, adiar 15, bater em... ou ignorar.
+  Future<void> _showReminderDialog() async {
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hora do ponto'),
+        content: const Text('O que você quer fazer agora?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, 'ignore'),
+            child: const Text('Ignorar'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, 'snooze'),
+            child: const Text('Adiar 15 min'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, 'custom'),
+            child: const Text('Bater em...'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, 'now'),
+            child: const Text('Bater agora'),
+          ),
+        ],
+      ),
+    );
+
+    switch (choice) {
+      case 'now':
+        await _sendNow(dryRun: false);
+        break;
+      case 'snooze':
+        await ReminderService.instance.snooze(const Duration(minutes: 15));
+        _notify('Lembrete adiado por 15 minutos.');
+        break;
+      case 'custom':
+        await _showCustomDelayDialog();
+        break;
+      default:
+        break;
+    }
+  }
+
+  /// "Bater em ..." com valores pré-definidos.
+  Future<void> _showCustomDelayDialog() async {
+    int? selected;
+    final minutes = await showDialog<int>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: const Text('Bater em...'),
+          content: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: kReminderPresets
+                .map(
+                  (m) => ChoiceChip(
+                    label: Text('$m min'),
+                    selected: selected == m,
+                    onSelected: (_) => setLocal(() => selected = m),
+                  ),
+                )
+                .toList(),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed:
+                  selected == null ? null : () => Navigator.pop(ctx, selected),
+              child: const Text('Confirmar'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (minutes == null) return;
+
+    await AppStore.instance.addSchedule(
+      DateTime.now().add(Duration(minutes: minutes)),
+    );
+    await ReminderService.instance.snooze(Duration(minutes: minutes));
+    _notify('Ponto agendado para daqui a $minutes minutos.');
+    await _reload();
   }
 
   @override
   void dispose() {
+    ReminderService.instance.prompt.removeListener(_onReminderPrompt);
     _ticker?.cancel();
     _minutesController.dispose();
     _dateController.dispose();

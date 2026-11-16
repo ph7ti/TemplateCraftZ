@@ -7,6 +7,7 @@ import 'dart:async';
 
 import 'package:http/http.dart' as http;
 
+import 'header_profile.dart';
 import 'models.dart';
 import 'session.dart';
 
@@ -100,13 +101,15 @@ Future<PostOutcome> executarPost({
   // ---------------- 1. GET captcha ----------------
   onStage?.call('captcha');
 
+  final profile = HeaderProfile.parse(config.headerProfile);
+
   final captcha = await _getFollowingCookies(
     client: client,
     url: Uri.parse(captchaUrl),
-    headers: {
+    headers: profile.applyTo({
       'Referer': joinPath(base, config.loginPath),
       ...kNavigationHeaders,
-    },
+    }),
   );
 
   if (captcha?.response == null) {
@@ -142,7 +145,10 @@ Future<PostOutcome> executarPost({
     'cboLocal': config.localCode,
   };
 
-  final postHeaders = buildPostHeaders(baseUrl: base, postUrl: loginUrl);
+  final postHeaders = profile.applyTo(
+    buildPostHeaders(baseUrl: base, postUrl: loginUrl),
+    forPost: true,
+  );
   if (captcha.cookies.isNotEmpty) {
     // O servidor espera o cookie do captcha junto com o formulário.
     postHeaders['Cookie'] = captcha.cookies.entries

@@ -148,6 +148,9 @@ class ConfigData {
     this.actionCode = '1',
     this.schedule = '',
     this.holidays = '',
+    this.reminders = '',
+    this.remindersEnabled = false,
+    this.headerProfile = '',
   });
 
   final String cpf;
@@ -163,6 +166,9 @@ class ConfigData {
   final String actionCode;
   final String schedule; // ex.: '08:45,13:00,14:20,18:00'
   final String holidays; // ex.: '2026-01-01,2026-12-25'
+  final String reminders; // horários de lembrete, ex.: '08:40,12:55'
+  final bool remindersEnabled;
+  final String headerProfile; // headers colados pelo usuário (cURL/HAR/linhas)
 
   /// Cria a partir de mapa (SharedPreferences / env).
   factory ConfigData.fromMap(Map<String, String> map) {
@@ -180,6 +186,9 @@ class ConfigData {
       actionCode: map['ACTION_CODE'] ?? '1',
       schedule: map['SCHEDULE'] ?? '',
       holidays: map['HOLIDAYS'] ?? '',
+      reminders: map['REMINDERS'] ?? '',
+      remindersEnabled: (map['REMINDERS_ENABLED'] ?? '') == 'true',
+      headerProfile: map['HEADER_PROFILE'] ?? '',
     );
   }
 
@@ -203,6 +212,9 @@ class ConfigData {
       'ACTION_CODE': actionCode,
       'SCHEDULE': schedule,
       'HOLIDAYS': holidays,
+      'REMINDERS': reminders,
+      'REMINDERS_ENABLED': remindersEnabled ? 'true' : 'false',
+      'HEADER_PROFILE': headerProfile,
     };
   }
 
@@ -220,6 +232,9 @@ class ConfigData {
     String? actionCode,
     String? schedule,
     String? holidays,
+    String? reminders,
+    bool? remindersEnabled,
+    String? headerProfile,
   }) {
     return ConfigData(
       cpf: cpf ?? this.cpf,
@@ -235,6 +250,9 @@ class ConfigData {
       actionCode: actionCode ?? this.actionCode,
       schedule: schedule ?? this.schedule,
       holidays: holidays ?? this.holidays,
+      reminders: reminders ?? this.reminders,
+      remindersEnabled: remindersEnabled ?? this.remindersEnabled,
+      headerProfile: headerProfile ?? this.headerProfile,
     );
   }
 
@@ -247,6 +265,9 @@ class ConfigData {
 
   /// Retorna feriados parseados.
   Set<DateTime> get parsedHolidays => Holiday.parse(holidays);
+
+  /// Horários de lembrete parseados.
+  List<DailyTime> get parsedReminderTimes => DailyTime.parse(reminders);
 }
 
 /// Par (hora, minuto) para agenda diária recorrente.
