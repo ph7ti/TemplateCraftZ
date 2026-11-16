@@ -198,13 +198,10 @@ class _ConfigPageState extends State<ConfigPage> {
 
   Future<void> _importHeaderFile() async {
     try {
-      final result = await FilePicker.pickFiles(
-        type: FileType.any,
-        withData: true,
-      );
-      if (result == null || result.files.isEmpty) return;
+      final files = await FilePicker.pickFiles(type: FileType.any);
+      if (files == null || files.isEmpty) return;
 
-      final file = result.files.single;
+      final file = files.first;
       String content;
       if (file.bytes != null) {
         content = utf8.decode(file.bytes!, allowMalformed: true);
