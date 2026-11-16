@@ -249,7 +249,6 @@ class ReminderService {
       prompt.value = prompt.value + 1;
     }
   }
-}
 
   /// True quando o app foi aberto por um toque na notificação.
   Future<bool> launchedFromNotification() async {
@@ -262,8 +261,9 @@ class ReminderService {
       return false;
     }
   }
+}
 
-  /// Executa ações em segundo plano (app fechado).
+/// Executa ações em segundo plano (app fechado).
 @pragma('vm:entry-point')
 void notificationTapBackground(NotificationResponse response) async {
   DartPluginRegistrant.ensureInitialized();
