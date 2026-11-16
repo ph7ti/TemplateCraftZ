@@ -215,8 +215,8 @@ class AppStore {
       if (outcome.confirmed) {
         return 'Sucesso confirmado: ${outcome.message} (HTTP ${outcome.status})';
       }
-      return 'HTTP ${outcome.status}, sem confirmação. '
-          'Configure os marcadores de sucesso para validar o registro.';
+      return 'HTTP ${outcome.status} sem marca de registro. '
+          'O sistema respondeu 200, mas não confirmou o ponto.';
     } finally {
       client.close();
     }

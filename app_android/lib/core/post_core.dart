@@ -43,6 +43,38 @@ class PostOutcome {
   final String captchaCookie;
 }
 
+/// Marcas de sucesso do sistema de ponto real.
+/// A resposta é `expecifico:PontoRegistrado-<hora>` quando o registro ocorre.
+const List<String> kBuiltInSuccessMarkers = [
+  'PontoRegistrado',
+  'Ponto registrado',
+];
+
+/// Marcas de falha observadas no sistema real.
+/// A resposta tem o formato `tipo-título-mensagem`, por exemplo
+/// `2-Atenção!-CPF ou senha inválida.`
+const List<String> kBuiltInErrorMarkers = [
+  'CPF ou senha inválida',
+  'CPF ou senha invalida',
+  'Preencha todos os campos',
+  'Ocorreu um erro inesperado',
+];
+
+/// True quando [body] contém algum dos [markers].
+bool containsAny(String body, List<String> markers) {
+  for (final marker in markers) {
+    if (marker.isNotEmpty && body.contains(marker)) return true;
+  }
+  return false;
+}
+
+/// Hora devolvida em `expecifico:PontoRegistrado-08:45`, quando presente.
+String? registeredTime(String body) {
+  final match = RegExp(r'PontoRegistrado-([0-9]{1,2}:[0-9]{2}(?::[0-9]{2})?)')
+      .firstMatch(body);
+  return match?.group(1);
+}
+
 /// Executa o batimento completo.
 ///
 /// [onStage] recebe 'captcha', 'login' e 'avaliacao' conforme o progresso.
@@ -108,6 +140,8 @@ Future<PostOutcome> executarPost({
   };
 
   final postHeaders = buildPostHeaders(baseUrl: base, postUrl: loginUrl);
+  // O site é AJAX (jQuery envia este header); alguns filtros exigem.
+  postHeaders['X-Requested-With'] = 'XMLHttpRequest';
   if (captcha.cookies.isNotEmpty) {
     // O servidor espera o cookie do captcha junto com o formulário.
     postHeaders['Cookie'] = captcha.cookies.entries
@@ -138,20 +172,27 @@ Future<PostOutcome> executarPost({
   final evaluation = avaliarResposta(
     statusCode: loginResponse.statusCode,
     body: loginResponse.body,
-    successMarkers: config.successMarkers,
-    errorMarkers: config.errorMarkers,
+    successMarkers: [...kBuiltInSuccessMarkers, ...config.successMarkers],
+    errorMarkers: [...kBuiltInErrorMarkers, ...config.errorMarkers],
   );
 
   final status = '${loginResponse.statusCode}';
   final reason = loginResponse.reasonPhrase ?? '';
   final finalUrl = loginResponse.request?.url.toString() ?? loginUrl;
-  final hasSuccessMarkers = config.successMarkers.isNotEmpty;
-  final confirmed = evaluation.ok && hasSuccessMarkers;
+  final markerFound = containsAny(loginResponse.body, [
+    ...kBuiltInSuccessMarkers,
+    ...config.successMarkers,
+  ]);
+  final confirmed = evaluation.ok && markerFound;
 
   var message = evaluation.message;
-  if (evaluation.ok && !hasSuccessMarkers) {
-    message = 'HTTP $status sem marcadores de sucesso configurados: '
-        'envio não confirmado';
+  if (confirmed) {
+    final registeredAt = registeredTime(loginResponse.body);
+    message = registeredAt == null
+        ? 'Ponto registrado'
+        : 'Ponto registrado às $registeredAt';
+  } else if (evaluation.ok) {
+    message = 'HTTP $status sem marca de registro: envio não confirmado';
   }
 
   return PostOutcome(

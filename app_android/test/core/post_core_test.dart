@@ -152,7 +152,7 @@ void main() {
       expect(outcome.confirmed, isFalse);
     });
 
-    test('2xx sem marcadores fica não confirmado', () async {
+    test('2xx sem marca de registro fica não confirmado', () async {
       final client = MockClient((request) async {
         if (request.method == 'GET') return http.Response('', 200);
         return http.Response('qualquer coisa', 200);
@@ -164,6 +164,47 @@ void main() {
       expect(outcome.result.ok, isTrue);
       expect(outcome.confirmed, isFalse);
       expect(outcome.message, contains('não confirmado'));
+    });
+
+    test('PontoRegistrado confirma mesmo sem marcadores configurados', () async {
+      final client = MockClient((request) async {
+        if (request.method == 'GET') return http.Response('', 200);
+        return http.Response('expecifico:PontoRegistrado-08:45', 200);
+      });
+
+      final outcome =
+          await executarPost(config: _configSemMarcadores, client: client);
+
+      expect(outcome.result.ok, isTrue);
+      expect(outcome.confirmed, isTrue);
+      expect(outcome.message, contains('08:45'));
+    });
+
+    test('mensagem de credencial inválida é falha sem marcadores', () async {
+      final client = MockClient((request) async {
+        if (request.method == 'GET') return http.Response('', 200);
+        return http.Response('2-Atenção!-CPF ou senha inválida.', 200);
+      });
+
+      final outcome =
+          await executarPost(config: _configSemMarcadores, client: client);
+
+      expect(outcome.result.ok, isFalse);
+      expect(outcome.confirmed, isFalse);
+      expect(outcome.message, contains('CPF ou senha'));
+    });
+
+    test('envia cabeçalho de AJAX no POST', () async {
+      late http.Request captured;
+      final client = MockClient((request) async {
+        if (request.method == 'GET') return http.Response('', 200);
+        captured = request;
+        return http.Response('PontoRegistrado-08:45', 200);
+      });
+
+      await executarPost(config: _config, client: client);
+
+      expect(captured.headers['X-Requested-With'], 'XMLHttpRequest');
     });
 
     test('2xx com marcador configurado é confirmado', () async {

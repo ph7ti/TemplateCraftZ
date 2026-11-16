@@ -175,9 +175,9 @@ class _ConfigPageState extends State<ConfigPage> {
                 const SectionTitle('Confirmação do registro'),
                 const SizedBox(height: 8),
                 Text(
-                  'O sistema de ponto responde 200 mesmo quando não registra. '
-                  'Informe um trecho que só aparece na resposta de sucesso '
-                  '(por exemplo: "Registro efetuado").',
+                  'O app já reconhece a marca "PontoRegistrado" e as mensagens '
+                  'de erro do sistema. Use os campos abaixo apenas para '
+                  'marcadores adicionais.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
