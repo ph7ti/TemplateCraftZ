@@ -2,7 +2,6 @@
 // Configuração: credenciais, protocolo, marcadores, agenda, lembretes e headers.
 
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -202,15 +201,8 @@ class _ConfigPageState extends State<ConfigPage> {
       if (files == null || files.isEmpty) return;
 
       final file = files.first;
-      String content;
-      if (file.bytes != null) {
-        content = utf8.decode(file.bytes!, allowMalformed: true);
-      } else if (file.path != null) {
-        content = await File(file.path!).readAsString();
-      } else {
-        _toast('Não foi possível ler o arquivo.');
-        return;
-      }
+      final bytes = await file.readAsBytes();
+      final content = utf8.decode(bytes, allowMalformed: true);
 
       setState(() {
         _headers.text = content;
