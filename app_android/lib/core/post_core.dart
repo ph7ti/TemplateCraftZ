@@ -104,8 +104,8 @@ Future<PostOutcome> executarPost({
     client: client,
     url: Uri.parse(captchaUrl),
     headers: {
-      'Referer': '$base/',
-      ...kSecFetchHeaders,
+      'Referer': joinPath(base, config.loginPath),
+      ...kNavigationHeaders,
     },
   );
 
@@ -143,8 +143,6 @@ Future<PostOutcome> executarPost({
   };
 
   final postHeaders = buildPostHeaders(baseUrl: base, postUrl: loginUrl);
-  // O site é AJAX (jQuery envia este header); alguns filtros exigem.
-  postHeaders['X-Requested-With'] = 'XMLHttpRequest';
   if (captcha.cookies.isNotEmpty) {
     // O servidor espera o cookie do captcha junto com o formulário.
     postHeaders['Cookie'] = captcha.cookies.entries

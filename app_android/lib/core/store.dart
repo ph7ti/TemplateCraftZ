@@ -10,6 +10,7 @@ import 'package:http/http.dart' as http;
 import 'models.dart';
 import 'post_core.dart';
 import 'scheduler.dart';
+import 'webhook.dart';
 
 class AppStore {
   AppStore._();
@@ -17,6 +18,9 @@ class AppStore {
 
   /// Fábrica de clientes HTTP; substituível em testes.
   http.Client Function() clientFactory = http.Client.new;
+
+  /// Fábrica usada apenas para o webhook; substituível em testes.
+  http.Client Function() webhookClientFactory = http.Client.new;
 
   Future<Directory> _dir() async {
     final dir = Directory('${Directory.systemTemp.path}/nexus');
@@ -201,22 +205,35 @@ class AppStore {
       final logMessage =
           detail.isEmpty ? outcome.message : '${outcome.message} | $detail';
 
+      final webhookOk = await _notifyWebhook(
+        config: config,
+        outcome: outcome,
+        logOutcome: logOutcome,
+      );
+
       await _log(
         status: outcome.status,
         outcome: logOutcome,
         message: logMessage,
         attempts: outcome.attempts,
+        webhookOk: webhookOk,
       );
+
+      final webhookNote = webhookOk == null
+          ? ''
+          : webhookOk
+              ? ' · webhook enviado'
+              : ' · webhook falhou';
 
       if (!ok) {
         final status = outcome.status.isEmpty ? '' : ' (HTTP ${outcome.status})';
-        return 'Falha: ${outcome.message}$status';
+        return 'Falha: ${outcome.message}$status$webhookNote';
       }
       if (outcome.confirmed) {
-        return 'Sucesso confirmado: ${outcome.message} (HTTP ${outcome.status})';
+        return 'Sucesso confirmado: ${outcome.message} (HTTP ${outcome.status})$webhookNote';
       }
       return 'HTTP ${outcome.status} sem marca de registro. '
-          'O sistema respondeu 200, mas não confirmou o ponto.';
+          'O sistema respondeu 200, mas não confirmou o ponto.$webhookNote';
     } finally {
       client.close();
     }
@@ -291,6 +308,7 @@ class AppStore {
     required String outcome,
     required String message,
     required int attempts,
+    bool? webhookOk,
   }) async {
     final now = DateTime.now();
     await appendLog(LogEntry(
@@ -300,8 +318,38 @@ class AppStore {
       outcome: outcome,
       message: message,
       attempts: '$attempts',
-      webhookOk: 'false',
+      webhookOk: webhookOk == null ? '' : '$webhookOk',
     ));
+  }
+
+  /// Envia o Adaptive Card, quando há webhook configurado.
+  /// Retorna null quando não há webhook.
+  Future<bool?> _notifyWebhook({
+    required ConfigData config,
+    required PostOutcome outcome,
+    required String logOutcome,
+  }) async {
+    if (config.webhookUrl.isEmpty) return null;
+
+    final client = webhookClientFactory();
+    try {
+      final result = await sendWebhook(
+        url: config.webhookUrl,
+        client: client,
+        payload: WebhookPayload(
+          status: outcome.status.isEmpty ? '-' : outcome.status,
+          reason: outcome.reason,
+          outcome: logOutcome,
+          message: outcome.message,
+          body: excerptBody(outcome.responseBody, max: 400),
+          cpfMasked: maskCpf(config.cpf),
+          operation: config.actionCode,
+        ),
+      );
+      return result.ok;
+    } finally {
+      client.close();
+    }
   }
 
   Future<String> _logFailure(String message) async {

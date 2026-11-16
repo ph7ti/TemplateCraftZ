@@ -19,6 +19,7 @@ void main() {
       await dir.delete(recursive: true);
     }
     store.clientFactory = http.Client.new;
+    store.webhookClientFactory = http.Client.new;
   });
 
   group('configuração', () {
@@ -114,6 +115,55 @@ void main() {
       expect(message, contains('Sucesso confirmado'));
       final logs = await store.readLogs();
       expect(logs.first.outcome, 'success');
+    });
+
+    test('envia webhook e grava o resultado', () async {
+      await store.saveConfig(const ConfigData(
+        cpf: '12345678901',
+        senha: 'x',
+        targetUrl: 'https://ponto.exemplo.com',
+        webhookUrl: 'https://example.com/flow',
+      ));
+      store.clientFactory = () => MockClient((request) async {
+            if (request.method == 'GET') return http.Response('', 200);
+            return http.Response('expecifico:PontoRegistrado-08:45', 200);
+          });
+      var webhookCalls = 0;
+      store.webhookClientFactory = () => MockClient((request) async {
+            webhookCalls++;
+            expect(request.headers['Content-Type'], contains('application/json'));
+            return http.Response('', 202);
+          });
+
+      final message = await store.submit();
+
+      expect(webhookCalls, 1);
+      expect(message, contains('webhook enviado'));
+      final logs = await store.readLogs();
+      expect(logs.first.webhookOk, 'true');
+      expect(logs.first.outcome, 'success');
+    });
+
+    test('falha do webhook não muda o resultado do ponto', () async {
+      await store.saveConfig(const ConfigData(
+        cpf: '12345678901',
+        senha: 'x',
+        targetUrl: 'https://ponto.exemplo.com',
+        webhookUrl: 'https://example.com/flow',
+      ));
+      store.clientFactory = () => MockClient((request) async {
+            if (request.method == 'GET') return http.Response('', 200);
+            return http.Response('expecifico:PontoRegistrado-08:45', 200);
+          });
+      store.webhookClientFactory =
+          () => MockClient((request) async => http.Response('erro', 500));
+
+      final message = await store.submit();
+
+      expect(message, contains('webhook falhou'));
+      final logs = await store.readLogs();
+      expect(logs.first.outcome, 'success');
+      expect(logs.first.webhookOk, 'false');
     });
 
     test('falha de rede é registrada', () async {

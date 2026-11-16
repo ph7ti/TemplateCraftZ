@@ -1,5 +1,5 @@
 // test/core/session_test.dart
-// Headers de navegador e montagem de requisição POST.
+// Headers de navegador (paridade com o projeto Python) e do XHR de login.
 
 import 'package:flutter_test/flutter_test.dart';
 
@@ -11,15 +11,27 @@ void main() {
     expect(kSessionHeaders['User-Agent'], kBrowserUserAgent);
   });
 
-  test('headers de POST incluem Origin e Referer', () {
+  test('headers de navegação mantêm Accept do projeto Python', () {
+    expect(kSessionHeaders['Accept'], kNavigationAccept);
+    expect(kSessionHeaders['Accept-Language'], contains('pt-BR'));
+    expect(kNavigationHeaders['Sec-Fetch-Dest'], 'image');
+  });
+
+  test('headers de POST imitam o XHR do site', () {
     final headers = buildPostHeaders(
       baseUrl: 'https://site.com/',
       postUrl: 'https://site.com/default.asp',
     );
     expect(headers['Origin'], 'https://site.com');
     expect(headers['Referer'], 'https://site.com/default.asp');
-    expect(headers['Content-Type'], 'application/x-www-form-urlencoded');
-    expect(headers['Sec-Fetch-Mode'], 'navigate');
+    expect(headers['Content-Type'],
+        'application/x-www-form-urlencoded; charset=UTF-8');
+    expect(headers['X-Requested-With'], 'XMLHttpRequest');
+    expect(headers['Accept'], '*/*');
+    expect(headers['Sec-Fetch-Mode'], 'cors');
+    expect(headers['Sec-Fetch-Dest'], 'empty');
+    expect(headers['User-Agent'], kBrowserUserAgent);
+    expect(headers['Accept-Language'], contains('pt-BR'));
   });
 
   test('URL absoluta é preservada', () {
