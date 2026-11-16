@@ -198,7 +198,7 @@ class _ConfigPageState extends State<ConfigPage> {
 
   Future<void> _importHeaderFile() async {
     try {
-      final result = await FilePicker.platform.pickFiles(
+      final result = await FilePicker.pickFiles(
         type: FileType.any,
         withData: true,
       );
