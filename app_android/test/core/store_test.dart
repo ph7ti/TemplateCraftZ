@@ -89,7 +89,7 @@ void main() {
 
       final message = await store.submit();
 
-      expect(message, contains('sem confirmação'));
+      expect(message, contains('sem marca de registro'));
       final logs = await store.readLogs();
       expect(logs.first.status, '200');
       expect(logs.first.outcome, 'unknown');

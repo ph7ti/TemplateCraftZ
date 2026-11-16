@@ -9,7 +9,6 @@ import 'package:http/http.dart' as http;
 
 import 'models.dart';
 import 'session.dart';
-import 'validation.dart';
 
 /// Resultado detalhado de uma execução.
 class PostOutcome {
@@ -61,11 +60,15 @@ const List<String> kBuiltInErrorMarkers = [
 ];
 
 /// True quando [body] contém algum dos [markers].
-bool containsAny(String body, List<String> markers) {
+bool containsAny(String body, List<String> markers) =>
+    firstMatch(body, markers) != null;
+
+/// Primeiro marcador presente em [body], ou null.
+String? firstMatch(String body, List<String> markers) {
   for (final marker in markers) {
-    if (marker.isNotEmpty && body.contains(marker)) return true;
+    if (marker.isNotEmpty && body.contains(marker)) return marker;
   }
-  return false;
+  return null;
 }
 
 /// Hora devolvida em `expecifico:PontoRegistrado-08:45`, quando presente.
@@ -166,39 +169,51 @@ Future<PostOutcome> executarPost({
     return _failure(message: 'Erro login: $error', attempts: 0);
   }
 
-  // ---------------- 3. Avaliação ----------------
+  // ---------------- 3. Classificação da resposta ----------------
   onStage?.call('avaliacao');
 
-  final evaluation = avaliarResposta(
-    statusCode: loginResponse.statusCode,
-    body: loginResponse.body,
-    successMarkers: [...kBuiltInSuccessMarkers, ...config.successMarkers],
-    errorMarkers: [...kBuiltInErrorMarkers, ...config.errorMarkers],
-  );
+  final effectiveSuccess = [...kBuiltInSuccessMarkers, ...config.successMarkers];
+  final effectiveError = [...kBuiltInErrorMarkers, ...config.errorMarkers];
+  final body = loginResponse.body;
+  final statusCode = loginResponse.statusCode;
 
-  final status = '${loginResponse.statusCode}';
-  final reason = loginResponse.reasonPhrase ?? '';
-  final finalUrl = loginResponse.request?.url.toString() ?? loginUrl;
-  final markerFound = containsAny(loginResponse.body, [
-    ...kBuiltInSuccessMarkers,
-    ...config.successMarkers,
-  ]);
-  final confirmed = evaluation.ok && markerFound;
+  final matchedError = firstMatch(body, effectiveError);
+  final matchedSuccess = firstMatch(body, effectiveSuccess);
+  final httpOk = statusCode >= 200 && statusCode < 400;
 
-  var message = evaluation.message;
-  if (confirmed) {
-    final registeredAt = registeredTime(loginResponse.body);
+  final bool ok;
+  final bool confirmed;
+  final String message;
+
+  if (!httpOk) {
+    ok = false;
+    confirmed = false;
+    message = 'Falha HTTP: status $statusCode';
+  } else if (matchedError != null) {
+    ok = false;
+    confirmed = false;
+    message = 'Sistema recusou: $matchedError';
+  } else if (matchedSuccess != null) {
+    ok = true;
+    confirmed = true;
+    final registeredAt = registeredTime(body);
     message = registeredAt == null
         ? 'Ponto registrado'
         : 'Ponto registrado às $registeredAt';
-  } else if (evaluation.ok) {
-    message = 'HTTP $status sem marca de registro: envio não confirmado';
+  } else {
+    ok = true;
+    confirmed = false;
+    message = 'HTTP $statusCode sem marca de registro: não confirmado';
   }
 
+  final status = '$statusCode';
+  final reason = loginResponse.reasonPhrase ?? '';
+  final finalUrl = loginResponse.request?.url.toString() ?? loginUrl;
+
   return PostOutcome(
-    result: evaluation.ok
-        ? ApiResult.success(body: message, statusCode: loginResponse.statusCode)
-        : ApiResult.failure(body: message, statusCode: loginResponse.statusCode),
+    result: ok
+        ? ApiResult.success(body: message, statusCode: statusCode)
+        : ApiResult.failure(body: message, statusCode: statusCode),
     status: status,
     reason: reason,
     message: message,
