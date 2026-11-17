@@ -251,7 +251,8 @@ class AppStore {
     // Agenda recorrente (dias úteis, dentro da tolerância de 2 minutos).
     final times = DailyTime.parse(config.schedule);
     final holidays = Holiday.parse(config.holidays);
-    if (times.isNotEmpty && isBusinessDay(reference, holidays)) {
+    if (times.isNotEmpty &&
+        isSelectedDay(reference, config.parsedScheduleDays, holidays)) {
       final lastRun = await _lastRun();
       final alreadyRan = lastRun != null &&
           lastRun.year == reference.year &&

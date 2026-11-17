@@ -48,6 +48,19 @@ void main() {
     });
   });
 
+  group('isSelectedDay', () {
+    test('respeita os dias escolhidos', () {
+      final days = {DateTime.saturday, DateTime.sunday};
+      expect(isSelectedDay(DateTime(2026, 1, 10), days, {}), isTrue); // sábado
+      expect(isSelectedDay(DateTime(2026, 1, 5), days, {}), isFalse); // segunda
+    });
+
+    test('conjunto vazio cai no padrão seg-sex', () {
+      expect(isSelectedDay(DateTime(2026, 1, 5), {}, {}), isTrue);
+      expect(isSelectedDay(DateTime(2026, 1, 10), {}, {}), isFalse);
+    });
+  });
+
   group('nextRun', () {
     final times = [const DailyTime(9, 0), const DailyTime(13, 0)];
 
@@ -82,6 +95,16 @@ void main() {
         holidays: {DateTime(2026, 1, 1)},
       );
       expect(next, equals(DateTime(2026, 1, 2, 9, 0)));
+    });
+
+    test('respeita dias personalizados (sábado)', () {
+      // sexta 18h, com apenas sábado ativo
+      final next = nextRun(
+        times,
+        now: DateTime(2026, 1, 9, 18, 0),
+        days: {DateTime.saturday},
+      );
+      expect(next, equals(DateTime(2026, 1, 10, 9, 0)));
     });
   });
 }

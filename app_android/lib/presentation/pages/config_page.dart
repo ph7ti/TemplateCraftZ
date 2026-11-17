@@ -1,5 +1,5 @@
 // lib/presentation/pages/config_page.dart
-// Configuração: credenciais, protocolo, marcadores, agenda, lembretes e headers.
+// Configuração: credenciais, confirmação, agenda, lembretes, headers e protocolo.
 
 import 'dart:convert';
 
@@ -42,6 +42,8 @@ class _ConfigPageState extends State<ConfigPage> {
   bool _saving = false;
   bool _obscure = true;
   bool _remindersEnabled = false;
+  Set<int> _scheduleDays = {1, 2, 3, 4, 5};
+  Set<int> _reminderDays = {1, 2, 3, 4, 5};
   String? _headerInfo;
   String? _reminderInfo;
 
@@ -94,6 +96,8 @@ class _ConfigPageState extends State<ConfigPage> {
       _holidays.text = config.holidays;
       _reminders.text = config.reminders;
       _remindersEnabled = config.remindersEnabled;
+      _scheduleDays = config.parsedScheduleDays;
+      _reminderDays = config.parsedReminderDays;
       _headers.text = config.headerProfile;
       _loading = false;
       _refreshHeaderInfo();
@@ -108,13 +112,19 @@ class _ConfigPageState extends State<ConfigPage> {
             '${profile.userAgent == null ? '' : ' · UA: ${profile.userAgent}'}';
   }
 
+  String _daysToText(Set<int> days) {
+    final ordered = days.toList()..sort();
+    return ordered.join(',');
+  }
+
   Future<void> _save() async {
     setState(() => _saving = true);
     try {
+      final url = _url.text.trim();
       final config = ConfigData(
         cpf: _cpf.text.trim(),
         senha: _senha.text,
-        targetUrl: _url.text.trim(),
+        targetUrl: url.isEmpty ? kDefaultTargetUrl : url,
         webhookUrl: _webhook.text.trim(),
         successMarkers: parseMarkers(_successMarkers.text),
         errorMarkers: parseMarkers(_errorMarkers.text),
@@ -124,8 +134,10 @@ class _ConfigPageState extends State<ConfigPage> {
         fieldCode: _fieldCode.text.trim().isEmpty ? '2' : _fieldCode.text.trim(),
         actionCode: _actionCode.text.trim().isEmpty ? '1' : _actionCode.text.trim(),
         schedule: _schedule.text.trim(),
+        scheduleDays: _daysToText(_scheduleDays),
         holidays: _holidays.text.trim(),
         reminders: _reminders.text.trim(),
+        reminderDays: _daysToText(_reminderDays),
         remindersEnabled: _remindersEnabled,
         headerProfile: _headers.text.trim(),
       );
@@ -133,8 +145,10 @@ class _ConfigPageState extends State<ConfigPage> {
 
       if (config.remindersEnabled) {
         final granted = await ReminderService.instance.requestPermissions();
-        final count = await ReminderService.instance
-            .scheduleDaily(config.parsedReminderTimes);
+        final count = await ReminderService.instance.scheduleDaily(
+          config.parsedReminderTimes,
+          days: config.parsedReminderDays,
+        );
         _reminderInfo = granted
             ? '$count lembrete(s) agendado(s).'
             : 'Permissão de notificação negada.';
@@ -146,11 +160,7 @@ class _ConfigPageState extends State<ConfigPage> {
       if (!mounted) return;
       setState(() {});
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Configuração salva. ${_reminderInfo ?? ''}',
-          ),
-        ),
+        SnackBar(content: Text('Configuração salva. ${_reminderInfo ?? ''}')),
       );
       Navigator.of(context).pop(true);
     } catch (error) {
@@ -247,26 +257,21 @@ class _ConfigPageState extends State<ConfigPage> {
                     onPressed: () => setState(() => _obscure = !_obscure),
                   ),
                 ),
-                _field(_url, 'URL do sistema de ponto',
-                    keyboard: TextInputType.url,
-                    hint: 'https://agility.nexusweb.com.br'),
+                _field(
+                  _url,
+                  'URL do sistema de ponto',
+                  keyboard: TextInputType.url,
+                  hint: kDefaultTargetUrl,
+                ),
+                Text(
+                  'Padrão: $kDefaultTargetUrl — altere apenas se necessário.',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                ),
+                const SizedBox(height: 12),
                 _field(_webhook, 'Webhook (opcional)',
                     keyboard: TextInputType.url),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          AppCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const SectionTitle('Protocolo'),
-                const SizedBox(height: 12),
-                _field(_captcha, 'Caminho do captcha', hint: '/captcha.asp'),
-                _field(_login, 'Caminho do login', hint: '/default.asp'),
-                _field(_localCode, 'Código do local', hint: '5469'),
-                _field(_fieldCode, 'Código do campo', hint: '2'),
-                _field(_actionCode, 'Código da ação', hint: '1'),
               ],
             ),
           ),
@@ -307,6 +312,13 @@ class _ConfigPageState extends State<ConfigPage> {
                 const SectionTitle('Agenda recorrente'),
                 const SizedBox(height: 12),
                 _field(_schedule, 'Horários', hint: '08:45,13:00,14:20,18:00'),
+                const SizedBox(height: 4),
+                _weekdaySelector(
+                  'Dias da agenda',
+                  _scheduleDays,
+                  (days) => setState(() => _scheduleDays = days),
+                ),
+                const SizedBox(height: 8),
                 _field(_holidays, 'Feriados', hint: '2026-01-01,2026-12-25'),
               ],
             ),
@@ -329,22 +341,22 @@ class _ConfigPageState extends State<ConfigPage> {
                 const SizedBox(height: 12),
                 _field(_reminders, 'Horários dos lembretes',
                     hint: '08:40,12:55,17:50'),
+                const SizedBox(height: 4),
+                _weekdaySelector(
+                  'Dias dos lembretes',
+                  _reminderDays,
+                  (days) => setState(() => _reminderDays = days),
+                ),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Ativar lembretes'),
                   value: _remindersEnabled,
                   onChanged: (value) => setState(() => _remindersEnabled = value),
                 ),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: _testReminder,
-                        icon: const Icon(Icons.notifications_active, size: 18),
-                        label: const Text('Testar notificação'),
-                      ),
-                    ),
-                  ],
+                OutlinedButton.icon(
+                  onPressed: _testReminder,
+                  icon: const Icon(Icons.notifications_active, size: 18),
+                  label: const Text('Testar notificação'),
                 ),
                 if (_reminderInfo != null) ...[
                   const SizedBox(height: 8),
@@ -415,6 +427,29 @@ class _ConfigPageState extends State<ConfigPage> {
               ],
             ),
           ),
+          const SizedBox(height: 16),
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SectionTitle('Protocolo'),
+                const SizedBox(height: 8),
+                Text(
+                  'Ajustes técnicos do sistema de ponto. Só altere se souber '
+                  'o que está fazendo.',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                ),
+                const SizedBox(height: 12),
+                _field(_captcha, 'Caminho do captcha', hint: '/captcha.asp'),
+                _field(_login, 'Caminho do login', hint: '/default.asp'),
+                _field(_localCode, 'Código do local', hint: '5469'),
+                _field(_fieldCode, 'Código do campo', hint: '2'),
+                _field(_actionCode, 'Código da ação', hint: '1'),
+              ],
+            ),
+          ),
           const SizedBox(height: 24),
           FilledButton(
             onPressed: _saving ? null : _save,
@@ -429,6 +464,47 @@ class _ConfigPageState extends State<ConfigPage> {
           ),
         ],
       ),
+    );
+  }
+
+  /// Seletor de dias da semana (padrão: segunda a sexta).
+  Widget _weekdaySelector(
+    String label,
+    Set<int> selected,
+    ValueChanged<Set<int>> onChanged,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+        ),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (var day = 1; day <= 7; day++)
+              FilterChip(
+                label: Text(weekdayLabel(day)),
+                selected: selected.contains(day),
+                onSelected: (active) {
+                  final updated = Set<int>.from(selected);
+                  if (active) {
+                    updated.add(day);
+                  } else {
+                    updated.remove(day);
+                  }
+                  if (updated.isEmpty) return; // pelo menos um dia
+                  onChanged(updated);
+                },
+              ),
+          ],
+        ),
+      ],
     );
   }
 

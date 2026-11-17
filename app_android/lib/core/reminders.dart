@@ -89,12 +89,17 @@ class ReminderService {
     }
   }
 
-  /// Agenda as notificações diárias para os horários informados.
+  /// Agenda um lembrete semanal para cada combinação de dia e horário.
+  ///
+  /// [days] usa DateTime.weekday (1=seg ... 7=dom). O padrão é segunda a sexta.
   Future<int> scheduleDaily(
     List<DailyTime> times, {
+    Set<int> days = const {1, 2, 3, 4, 5},
     bool requestExact = true,
   }) async {
     if (!await ensureInitialized()) return 0;
+    if (times.isEmpty) return 0;
+
     if (requestExact) {
       try {
         await _plugin
@@ -108,54 +113,79 @@ class ReminderService {
 
     var scheduled = 0;
     final now = tz.TZDateTime.now(tz.local);
+    final activeDays = days.isEmpty ? {1, 2, 3, 4, 5} : days;
 
-    for (var i = 0; i < times.length; i++) {
-      final time = times[i];
-      var when = tz.TZDateTime(
-        tz.local,
-        now.year,
-        now.month,
-        now.day,
-        time.hour,
-        time.minute,
-      );
-      if (!when.isAfter(now)) {
-        when = when.add(const Duration(days: 1));
-      }
-
-      try {
-        await _plugin.zonedSchedule(
-          _baseId + i,
-          'Hora do ponto',
-          'Toque para bater agora, adiar ou escolher outro horário.',
-          when,
-          _notificationDetails(),
-          androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-          matchDateTimeComponents: DateTimeComponents.time,
-          payload: 'reminder',
+    for (final day in activeDays) {
+      for (var i = 0; i < times.length; i++) {
+        final time = times[i];
+        var when = tz.TZDateTime(
+          tz.local,
+          now.year,
+          now.month,
+          now.day,
+          time.hour,
+          time.minute,
         );
-        scheduled++;
-      } catch (_) {
-        // Sem permissão de alarme exato: reagenda no modo tolerante.
-        try {
-          await _plugin.zonedSchedule(
-            _baseId + i,
-            'Hora do ponto',
-            'Toque para bater agora, adiar ou escolher outro horário.',
-            when,
-            _notificationDetails(),
-            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-            matchDateTimeComponents: DateTimeComponents.time,
-            payload: 'reminder',
-          );
-          scheduled++;
-        } catch (error) {
-          _lastError = '$error';
+        // Avança até o próximo dia da semana escolhido.
+        while (when.weekday != day) {
+          when = when.add(const Duration(days: 1));
         }
+        if (!when.isAfter(now)) {
+          when = when.add(const Duration(days: 7));
+        }
+
+        final id = _baseId + day * 100 + i;
+        final ok = await _scheduleOne(
+          id: id,
+          when: when,
+          repeat: DateTimeComponents.dayOfWeekAndTime,
+        );
+        if (ok) scheduled++;
       }
     }
 
     return scheduled;
+  }
+
+  /// Tenta agendar com alarme exato e cai para o modo tolerante.
+  Future<bool> _scheduleOne({
+    required int id,
+    required tz.TZDateTime when,
+    DateTimeComponents? repeat,
+  }) async {
+    const title = 'Hora do ponto';
+    const body = 'Toque para bater agora, adiar ou escolher outro horário.';
+
+    try {
+      await _plugin.zonedSchedule(
+        id,
+        title,
+        body,
+        when,
+        _notificationDetails(),
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        matchDateTimeComponents: repeat,
+        payload: 'reminder',
+      );
+      return true;
+    } catch (_) {
+      try {
+        await _plugin.zonedSchedule(
+          id,
+          title,
+          body,
+          when,
+          _notificationDetails(),
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          matchDateTimeComponents: repeat,
+          payload: 'reminder',
+        );
+        return true;
+      } catch (error) {
+        _lastError = '$error';
+        return false;
+      }
+    }
   }
 
   /// Cancela todos os lembretes agendados.
@@ -173,19 +203,7 @@ class ReminderService {
     if (!await ensureInitialized()) return;
     final when = tz.TZDateTime.now(tz.local).add(delay);
     final id = _snoozeId + (DateTime.now().millisecondsSinceEpoch % 1000);
-    try {
-      await _plugin.zonedSchedule(
-        id,
-        'Hora do ponto',
-        'Lembrete adiado. Toque para bater ou adiar de novo.',
-        when,
-        _notificationDetails(),
-        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-        payload: 'reminder',
-      );
-    } catch (error) {
-      _lastError = '$error';
-    }
+    await _scheduleOne(id: id, when: when);
   }
 
   /// Mostra uma notificação simples (usada para resultado do batimento).

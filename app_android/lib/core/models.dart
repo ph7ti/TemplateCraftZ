@@ -2,7 +2,28 @@
 // Modelos de dados puros (sem dependências de UI ou platform).
 // Correspondem às estruturas usadas no core Python (post_core, logger, scheduler, agenda).
 
-/// Resultado de uma chamada à API de ponto.
+const String kDefaultTargetUrl = 'https://agility.nexusweb.com.br';
+
+const String kDefaultWeekdays = '1,2,3,4,5';
+
+/// Converte '1,3,5' em conjunto de dias; vazio cai no padrao seg-sex.
+Set<int> parseWeekdays(String value) {
+  final days = <int>{};
+  for (final part in value.split(',')) {
+    final day = int.tryParse(part.trim());
+    if (day != null && day >= 1 && day <= 7) days.add(day);
+  }
+  if (days.isEmpty) return {1, 2, 3, 4, 5};
+  return days;
+}
+
+/// Rotulo curto do dia da semana.
+String weekdayLabel(int day) {
+  const labels = ['', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sab', 'Dom'];
+  return day >= 1 && day <= 7 ? labels[day] : '?';
+}
+
+/// Resultado de uma chamada a API de ponto.
 class ApiResult {
   const ApiResult({required this.ok, required this.body, this.statusCode});
 
@@ -137,7 +158,7 @@ class ConfigData {
   const ConfigData({
     this.cpf = '',
     this.senha = '',
-    this.targetUrl = '',
+    this.targetUrl = kDefaultTargetUrl,
     this.webhookUrl = '',
     this.successMarkers = const [],
     this.errorMarkers = const [],
@@ -148,6 +169,8 @@ class ConfigData {
     this.actionCode = '1',
     this.schedule = '',
     this.holidays = '',
+    this.scheduleDays = kDefaultWeekdays,
+    this.reminderDays = kDefaultWeekdays,
     this.reminders = '',
     this.remindersEnabled = false,
     this.headerProfile = '',
@@ -165,6 +188,8 @@ class ConfigData {
   final String fieldCode;
   final String actionCode;
   final String schedule; // ex.: '08:45,13:00,14:20,18:00'
+  final String scheduleDays; // ex.: '1,2,3,4,5'
+  final String reminderDays;
   final String holidays; // ex.: '2026-01-01,2026-12-25'
   final String reminders; // horários de lembrete, ex.: '08:40,12:55'
   final bool remindersEnabled;
@@ -175,7 +200,9 @@ class ConfigData {
     return ConfigData(
       cpf: map['CPF'] ?? '',
       senha: map['SENHA'] ?? '',
-      targetUrl: map['TARGET_URL'] ?? '',
+      targetUrl: (map['TARGET_URL'] ?? '').trim().isEmpty
+          ? kDefaultTargetUrl
+          : map['TARGET_URL']!,
       webhookUrl: map['WEBHOOK_URL'] ?? '',
       successMarkers: _parseMarkers(map['SUCCESS_MARKERS']),
       errorMarkers: _parseMarkers(map['ERROR_MARKERS']),
@@ -186,6 +213,8 @@ class ConfigData {
       actionCode: map['ACTION_CODE'] ?? '1',
       schedule: map['SCHEDULE'] ?? '',
       holidays: map['HOLIDAYS'] ?? '',
+      scheduleDays: map['SCHEDULE_DAYS'] ?? kDefaultWeekdays,
+      reminderDays: map['REMINDER_DAYS'] ?? kDefaultWeekdays,
       reminders: map['REMINDERS'] ?? '',
       remindersEnabled: (map['REMINDERS_ENABLED'] ?? '') == 'true',
       headerProfile: map['HEADER_PROFILE'] ?? '',
@@ -212,6 +241,8 @@ class ConfigData {
       'ACTION_CODE': actionCode,
       'SCHEDULE': schedule,
       'HOLIDAYS': holidays,
+      'SCHEDULE_DAYS': scheduleDays,
+      'REMINDER_DAYS': reminderDays,
       'REMINDERS': reminders,
       'REMINDERS_ENABLED': remindersEnabled ? 'true' : 'false',
       'HEADER_PROFILE': headerProfile,
@@ -232,6 +263,8 @@ class ConfigData {
     String? actionCode,
     String? schedule,
     String? holidays,
+    String? scheduleDays,
+    String? reminderDays,
     String? reminders,
     bool? remindersEnabled,
     String? headerProfile,
@@ -250,6 +283,8 @@ class ConfigData {
       actionCode: actionCode ?? this.actionCode,
       schedule: schedule ?? this.schedule,
       holidays: holidays ?? this.holidays,
+      scheduleDays: scheduleDays ?? this.scheduleDays,
+      reminderDays: reminderDays ?? this.reminderDays,
       reminders: reminders ?? this.reminders,
       remindersEnabled: remindersEnabled ?? this.remindersEnabled,
       headerProfile: headerProfile ?? this.headerProfile,
@@ -268,6 +303,10 @@ class ConfigData {
 
   /// Horários de lembrete parseados.
   List<DailyTime> get parsedReminderTimes => DailyTime.parse(reminders);
+
+  Set<int> get parsedScheduleDays => parseWeekdays(scheduleDays);
+
+  Set<int> get parsedReminderDays => parseWeekdays(reminderDays);
 }
 
 /// Par (hora, minuto) para agenda diária recorrente.

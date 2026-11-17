@@ -1,21 +1,29 @@
 // lib/core/scheduler.dart
-// Agenda recorrente diária (dias úteis + feriados). Funções puras, sem plugins.
+// Agenda recorrente: dias escolhidos + feriados. Funções puras, sem plugins.
 
 import 'models.dart';
 
-/// True se [day] é dia útil (segunda a sexta) e não está em [holidays].
-bool isBusinessDay(DateTime day, Set<DateTime> holidays) {
-  final isWeekday =
-      day.weekday >= DateTime.monday && day.weekday <= DateTime.friday;
+/// True se [day] está entre os [days] escolhidos e não é feriado.
+bool isSelectedDay(
+  DateTime day,
+  Set<int> days,
+  Set<DateTime> holidays,
+) {
   final dateOnly = DateTime(day.year, day.month, day.day);
-  return isWeekday && !holidays.contains(dateOnly);
+  final active = days.isEmpty ? const {1, 2, 3, 4, 5} : days;
+  return active.contains(day.weekday) && !holidays.contains(dateOnly);
 }
 
-/// Próximo horário de disparo em dia útil, ou null se [times] estiver vazio.
+/// Compatibilidade: dia útil clássico (segunda a sexta), sem feriados.
+bool isBusinessDay(DateTime day, Set<DateTime> holidays) =>
+    isSelectedDay(day, const {1, 2, 3, 4, 5}, holidays);
+
+/// Próximo horário de disparo, ou null se [times] estiver vazio.
 DateTime? nextRun(
   List<DailyTime> times, {
   DateTime? now,
   Set<DateTime> holidays = const {},
+  Set<int> days = const {1, 2, 3, 4, 5},
 }) {
   if (times.isEmpty) return null;
 
@@ -23,7 +31,7 @@ DateTime? nextRun(
 
   for (var offset = 0; offset < 366; offset++) {
     final day = reference.add(Duration(days: offset));
-    if (!isBusinessDay(day, holidays)) continue;
+    if (!isSelectedDay(day, days, holidays)) continue;
 
     for (final t in times) {
       final candidate =
