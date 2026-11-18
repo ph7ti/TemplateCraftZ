@@ -2,12 +2,14 @@
 // Configuração: credenciais, confirmação, agenda, lembretes, headers e protocolo.
 
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/alarms.dart';
+import '../../core/config_backup.dart';
 import '../../core/header_profile.dart';
 import '../../core/models.dart';
 import '../../core/reminders.dart';
@@ -234,6 +236,116 @@ class _ConfigPageState extends State<ConfigPage> {
     );
   }
 
+  ConfigData _currentConfig() {
+    final url = _url.text.trim();
+    return ConfigData(
+      cpf: _cpf.text.trim(),
+      senha: _senha.text,
+      targetUrl: url.isEmpty ? kDefaultTargetUrl : url,
+      webhookUrl: _webhook.text.trim(),
+      successMarkers: parseMarkers(_successMarkers.text),
+      errorMarkers: parseMarkers(_errorMarkers.text),
+      captchaPath: _captcha.text.trim().isEmpty ? '/captcha.asp' : _captcha.text.trim(),
+      loginPath: _login.text.trim().isEmpty ? '/default.asp' : _login.text.trim(),
+      localCode: _localCode.text.trim().isEmpty ? '5469' : _localCode.text.trim(),
+      fieldCode: _fieldCode.text.trim().isEmpty ? '2' : _fieldCode.text.trim(),
+      actionCode: _actionCode.text.trim().isEmpty ? '1' : _actionCode.text.trim(),
+      schedule: _schedule.text.trim(),
+      scheduleDays: _daysToText(_scheduleDays),
+      holidays: _holidays.text.trim(),
+      reminders: _reminders.text.trim(),
+      reminderDays: _daysToText(_reminderDays),
+      remindersEnabled: _remindersEnabled,
+      headerProfile: _headers.text.trim(),
+    );
+  }
+
+  /// Exporta as configurações para um arquivo escolhido pelo usuário.
+  Future<void> _exportToFile() async {
+    final json = ConfigBackup.encode(_currentConfig());
+    try {
+      final saved = await FilePicker.saveFile(
+        dialogTitle: 'Salvar backup das configurações',
+        fileName: ConfigBackup.suggestedFileName(),
+        bytes: Uint8List.fromList(utf8.encode(json)),
+      );
+      if (saved != null) {
+        _toast('Backup salvo.');
+      }
+    } catch (error) {
+      // Sem gerenciador de arquivos: copia para a área de transferência.
+      await Clipboard.setData(ClipboardData(text: json));
+      _toast('Não foi possível salvar o arquivo. O JSON foi copiado.');
+    }
+  }
+
+  /// Copia o JSON da configuração para a área de transferência.
+  Future<void> _copyConfig() async {
+    final json = ConfigBackup.encode(_currentConfig());
+    await Clipboard.setData(ClipboardData(text: json));
+    _toast('JSON copiado. Guarde em um lugar seguro.');
+  }
+
+  /// Importa um backup e preenche o formulário para revisão.
+  Future<void> _importFromFile() async {
+    try {
+      final files = await FilePicker.pickFiles(type: FileType.any);
+      if (files == null || files.isEmpty) return;
+
+      final bytes = await files.first.readAsBytes();
+      _applyBackup(utf8.decode(bytes, allowMalformed: true));
+    } on ConfigBackupException catch (error) {
+      _toast(error.message);
+    } catch (error) {
+      _toast('Falha ao importar: $error');
+    }
+  }
+
+  /// Importa um backup colado da área de transferência.
+  Future<void> _importFromClipboard() async {
+    try {
+      final data = await Clipboard.getData(Clipboard.kTextPlain);
+      final text = data?.text ?? '';
+      if (text.trim().isEmpty) {
+        _toast('Área de transferência vazia.');
+        return;
+      }
+      _applyBackup(text);
+    } on ConfigBackupException catch (error) {
+      _toast(error.message);
+    } catch (error) {
+      _toast('Falha ao importar: $error');
+    }
+  }
+
+  void _applyBackup(String raw) {
+    final config = ConfigBackup.decode(raw);
+
+    setState(() {
+      _cpf.text = config.cpf;
+      _senha.text = config.senha;
+      _url.text = config.targetUrl;
+      _webhook.text = config.webhookUrl;
+      _captcha.text = config.captchaPath;
+      _login.text = config.loginPath;
+      _localCode.text = config.localCode;
+      _fieldCode.text = config.fieldCode;
+      _actionCode.text = config.actionCode;
+      _successMarkers.text = config.successMarkers.join(', ');
+      _errorMarkers.text = config.errorMarkers.join(', ');
+      _schedule.text = config.schedule;
+      _holidays.text = config.holidays;
+      _reminders.text = config.reminders;
+      _remindersEnabled = config.remindersEnabled;
+      _scheduleDays = config.parsedScheduleDays;
+      _reminderDays = config.parsedReminderDays;
+      _headers.text = config.headerProfile;
+      _refreshHeaderInfo();
+    });
+
+    _toast('Backup carregado. Revise e toque em Salvar.');
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_loading) {
@@ -425,6 +537,50 @@ class _ConfigPageState extends State<ConfigPage> {
                       }),
                       icon: const Icon(Icons.clear, size: 18),
                       label: const Text('Limpar'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SectionTitle('Backup das configurações'),
+                const SizedBox(height: 8),
+                Text(
+                  'Exporte para reinstalar o app sem configurar tudo de novo. '
+                  'O arquivo inclui CPF, senha e URL — guarde com cuidado.',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FilledButton.icon(
+                      onPressed: _exportToFile,
+                      icon: const Icon(Icons.save_alt, size: 18),
+                      label: const Text('Exportar arquivo'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _copyConfig,
+                      icon: const Icon(Icons.copy_all, size: 18),
+                      label: const Text('Copiar JSON'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _importFromFile,
+                      icon: const Icon(Icons.file_open, size: 18),
+                      label: const Text('Importar arquivo'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _importFromClipboard,
+                      icon: const Icon(Icons.content_paste_go, size: 18),
+                      label: const Text('Colar backup'),
                     ),
                   ],
                 ),
