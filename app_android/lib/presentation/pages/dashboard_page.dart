@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../core/alarms.dart';
 import '../../core/models.dart';
 import '../../core/reminders.dart';
 import '../../core/store.dart';
@@ -60,6 +61,9 @@ class _DashboardPageState extends State<DashboardPage> {
     if (launched && mounted) {
       await _showReminderDialog();
     }
+
+    // Agenda o próximo batimento mesmo com o app fechado.
+    await reschedulePunchAlarm();
   }
 
   void _onReminderPrompt() {
@@ -153,6 +157,7 @@ class _DashboardPageState extends State<DashboardPage> {
     );
     await ReminderService.instance.snooze(Duration(minutes: minutes));
     _notify('Ponto agendado para daqui a $minutes minutos.');
+    await reschedulePunchAlarm();
     await _reload();
   }
 
@@ -173,6 +178,7 @@ class _DashboardPageState extends State<DashboardPage> {
       if (fired > 0) {
         _notify('$fired execução(ões) agendada(s) realizada(s).');
         await _reload();
+        await reschedulePunchAlarm();
       }
     } catch (error) {
       _notify('Falha ao verificar agenda: $error');
@@ -252,6 +258,7 @@ class _DashboardPageState extends State<DashboardPage> {
     final when = DateTime.now().add(Duration(minutes: minutes));
     await AppStore.instance.addSchedule(when);
     _notify('Envio agendado para ${_formatDateTime(when)}.');
+    await reschedulePunchAlarm();
     await _reload();
   }
 
@@ -285,6 +292,7 @@ class _DashboardPageState extends State<DashboardPage> {
 
     await AppStore.instance.addSchedule(when);
     _notify('Agendamento criado para ${_formatDateTime(when)}.');
+    await reschedulePunchAlarm();
     await _reload();
   }
 
@@ -510,6 +518,7 @@ class _DashboardPageState extends State<DashboardPage> {
                         schedule: s,
                         onRemove: () async {
                           await AppStore.instance.removeSchedule(s.id);
+                          await reschedulePunchAlarm();
                           await _reload();
                         },
                       ),

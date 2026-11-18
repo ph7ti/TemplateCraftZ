@@ -7,6 +7,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/alarms.dart';
 import '../../core/header_profile.dart';
 import '../../core/models.dart';
 import '../../core/reminders.dart';
@@ -142,6 +143,9 @@ class _ConfigPageState extends State<ConfigPage> {
         headerProfile: _headers.text.trim(),
       );
       await AppStore.instance.saveConfig(config);
+
+      // Reagenda o alarme do próximo batimento com a nova configuração.
+      await reschedulePunchAlarm();
 
       if (config.remindersEnabled) {
         final granted = await ReminderService.instance.requestPermissions();
