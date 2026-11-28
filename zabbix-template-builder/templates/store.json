@@ -1,0 +1,30 @@
+{
+  "c63e3dd7-9809-4e85-8cc3-0ab89f766128": {
+    "id": "c63e3dd7-9809-4e85-8cc3-0ab89f766128",
+    "name": "Template Linux Demo",
+    "description": "",
+    "version": "6.0",
+    "groups": [
+      "Templates/Operating systems"
+    ],
+    "items": [
+      {
+        "id": "item-kop4w465",
+        "name": "Novo itemCPU load",
+        "key_": "item.keysystem.cpu.load",
+        "type": "Zabbix agent",
+        "value_type": "unsigned",
+        "data_type": "decimal",
+        "interval": "1m",
+        "units": "",
+        "description": "",
+        "history": "90d",
+        "trends": "365d",
+        "enabled": true
+      }
+    ],
+    "triggers": [],
+    "macros": [],
+    "updated_at": "2026-11-27T23:09:25+00:00"
+  }
+}

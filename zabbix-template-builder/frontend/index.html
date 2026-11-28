@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Zabbix Template Builder</title>
+  <link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">ZB</span>
+      <div>
+        <h1>Zabbix Template Builder</h1>
+        <p>Monte templates visualmente e exporte YAML/XML</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button id="new-template" class="btn ghost">Novo</button>
+      <button id="save-template" class="btn primary">Salvar</button>
+      <div class="menu-wrap">
+        <button id="export-menu-btn" class="btn">Exportar ▾</button>
+        <div id="export-menu" class="menu hidden">
+          <button data-export="yaml">Baixar YAML</button>
+          <button data-export="xml">Baixar XML</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="sidebar" id="palette">
+      <div class="sidebar-section">
+        <h2>Blocos</h2>
+        <p class="muted">Arraste para a área central ou clique para adicionar.</p>
+        <div class="palette-list">
+          <button class="palette-item" draggable="true" data-type="item">
+            <span class="chip item">item</span>
+            <span>Coleta métrica</span>
+          </button>
+          <button class="palette-item" draggable="true" data-type="trigger">
+            <span class="chip trigger">trigger</span>
+            <span>Condição/alerta</span>
+          </button>
+          <button class="palette-item" draggable="true" data-type="macro">
+            <span class="chip macro">macro</span>
+            <span>Variável</span>
+          </button>
+        </div>
+      </div>
+      <div class="sidebar-section">
+        <h2>Templates base de SO</h2>
+        <p class="muted">Carregam todos os itens comuns do sistema.</p>
+        <div id="base-templates-list" class="saved-list"></div>
+      </div>
+      <div class="sidebar-section">
+        <h2>Exemplos prontos</h2>
+        <p class="muted">Clique para carregar e editar.</p>
+        <div id="examples-list" class="saved-list"></div>
+      </div>
+      <div class="sidebar-section">
+        <h2>Templates salvos</h2>
+        <div id="saved-list" class="saved-list"></div>
+      </div>
+    </aside>
+
+    <section class="workspace">
+      <div class="template-meta card">
+        <div class="field-row">
+          <label>Nome do template
+            <input id="tpl-name" type="text" placeholder="Template Linux by Zabbix agent" />
+          </label>
+          <label>Versão Zabbix
+            <select id="tpl-version">
+              <option>6.0</option>
+              <option>6.4</option>
+              <option>7.0</option>
+            </select>
+          </label>
+        </div>
+        <label>Descrição
+          <textarea id="tpl-description" rows="2" placeholder="Descreva o objetivo deste template"></textarea>
+        </label>
+        <label>Grupos (separados por vírgula)
+          <input id="tpl-groups" type="text" placeholder="Templates/Operating systems" />
+        </label>
+      </div>
+
+      <div id="canvas" class="canvas">
+        <div class="canvas-empty" id="canvas-empty">
+          <p>Arraste blocos da esquerda para cá.</p>
+          <p class="muted">Cada bloco vira um item, trigger ou macro no YAML/XML final.</p>
+        </div>
+      </div>
+    </section>
+
+    <aside class="inspector" id="inspector">
+      <div class="inspector-empty" id="inspector-empty">
+        <p>Selecione um bloco para editar suas propriedades.</p>
+      </div>
+      <form id="inspector-form" class="hidden"></form>
+    </aside>
+  </main>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/static/js/app.js"></script>
+</body>
+</html>
