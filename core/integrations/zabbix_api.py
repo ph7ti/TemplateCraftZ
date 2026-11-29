@@ -245,3 +245,29 @@ class ZabbixApiClient:
             "export_version": self.target_export_version(),
             "format": fmt.lower(),
         }
+
+    def list_templates(self, *, search: str = "", limit: int = 40) -> list[Dict[str, Any]]:
+        """List templates available on the Zabbix server for live pull/customization."""
+        params: Dict[str, Any] = {
+            "output": ["templateid", "host", "name", "description"],
+            "sortfield": "name",
+            "limit": int(limit),
+        }
+        if search.strip():
+            params["search"] = {"name": search.strip()}
+        res = self.call("template.get", params, authenticated=True)
+        return res if isinstance(res, list) else []
+
+    def export_template(self, template_id: str, *, fmt: str = "yaml") -> str:
+        """Pull an existing template from Zabbix via `configuration.export`."""
+        tid = str(template_id or "").strip()
+        if not tid:
+            raise ZabbixApiError("templateid é obrigatório para exportar do Zabbix")
+        res = self.call(
+            "configuration.export",
+            {"format": fmt.lower(), "options": {"templates": [tid]}},
+            authenticated=True,
+        )
+        if not isinstance(res, str) or not res.strip():
+            raise ZabbixApiError("Zabbix retornou exportação vazia para o template solicitado")
+        return res

@@ -25,6 +25,7 @@ export function initZabbixModal(cbs) {
   document.getElementById("zbx-test-btn")?.addEventListener("click", runTestConnection);
   document.getElementById("zbx-dry-run-btn")?.addEventListener("click", runDryRun);
   document.getElementById("zbx-publish-btn")?.addEventListener("click", runPublish);
+  document.getElementById("zbx-search-remote-btn")?.addEventListener("click", searchRemoteTemplates);
 }
 
 function closeZabbixModal() {
@@ -209,5 +210,55 @@ async function runPublish() {
     modalCallbacks.toast?.("Template publicado no Zabbix!");
   } catch (err) {
     setResultBox(`<strong>Publicação recusada/erro:</strong><br/>${escapeHtml(err.message)}`, "err");
+  }
+}
+
+async function searchRemoteTemplates() {
+  const listEl = document.getElementById("zbx-remote-list");
+  if (!listEl) return;
+  const search = document.getElementById("zbx-remote-search")?.value.trim() || "";
+  listEl.innerHTML = `<p class="muted small">Buscando templates no Zabbix…</p>`;
+  try {
+    const res = await api("/zabbix/templates", {
+      method: "POST",
+      body: JSON.stringify({ ...collectTargetPayload(), search, limit: 25 }),
+    });
+    const tpls = res.templates || [];
+    if (!tpls.length) {
+      listEl.innerHTML = `<p class="muted small">Nenhum template encontrado com esse filtro.</p>`;
+      return;
+    }
+    listEl.innerHTML = tpls
+      .map(
+        (t) => `<div class="rev-row">
+          <div>
+            <strong>${escapeHtml(t.name)}</strong>
+            <div class="muted small">ID: ${escapeHtml(t.templateid)} · ${escapeHtml(t.host)}</div>
+          </div>
+          <button type="button" class="btn sm primary" data-pull-tid="${escapeHtml(t.templateid)}">Puxar e Customizar</button>
+        </div>`
+      )
+      .join("");
+
+    listEl.querySelectorAll("[data-pull-tid]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const templateid = btn.dataset.pullTid;
+        const clone_as_custom = document.getElementById("zbx-pull-clone")?.checked ?? true;
+        setResultBox("Exportando template do Zabbix e montando blocos…", "info");
+        try {
+          const pulled = await api("/zabbix/pull", {
+            method: "POST",
+            body: JSON.stringify({ ...collectTargetPayload(), templateid, clone_as_custom }),
+          });
+          closeZabbixModal();
+          modalCallbacks.onPullTemplate?.(pulled.template, pulled.lint);
+          modalCallbacks.toast?.(`Template "${pulled.template.name}" puxado do Zabbix!`);
+        } catch (err) {
+          setResultBox(`<strong>Falha ao puxar template:</strong> ${escapeHtml(err.message)}`, "err");
+        }
+      });
+    });
+  } catch (err) {
+    listEl.innerHTML = `<p class="muted small">Erro: ${escapeHtml(err.message)}</p>`;
   }
 }

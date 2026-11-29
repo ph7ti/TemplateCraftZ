@@ -7,7 +7,7 @@ from copy import deepcopy
 from typing import Any, Dict, List, Optional
 
 from .adapters.zabbix_schema import resolve_expression_template_name
-from .ir import TemplateBuilderError, normalize_template
+from .ir import TemplateBuilderError, normalize_template, zabbix_uuid
 from .validator import contains_lld_macro, extract_expression_item_refs
 
 _SHORT_WINDOW_RE = re.compile(r",\s*(\d+)([sm])\s*([,)])")
@@ -198,7 +198,8 @@ def _ensure_macro(ir: Dict[str, Any], name: str, value: str, description: str) -
 def apply_quick_fix(template: Dict[str, Any], *, fix_code: str, entity_id: str, param: str = "") -> Dict[str, Any]:
     """Apply a deterministic 1-click anti-fatigue quick fix and return the normalized template."""
     ir = deepcopy(normalize_template(template))
-    trig = next((t for t in ir["triggers"] if t["id"] == entity_id), None)
+    candidate_ids = {entity_id, zabbix_uuid(entity_id)} if entity_id else set()
+    trig = next((t for t in ir["triggers"] if t["id"] in candidate_ids), None)
     if trig is None:
         raise TemplateBuilderError("Entidade alvo do Quick Fix não encontrada", field="entity_id", code="not_found")
 

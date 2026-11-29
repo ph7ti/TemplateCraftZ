@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import json
 import re
+from pathlib import Path
 from typing import Any, Dict
+
+from django.conf import settings
 
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import render
@@ -694,3 +697,102 @@ def zabbix_publish(request: HttpRequest) -> JsonResponse:
         return _error_response(exc)
     except ZabbixApiError as exc:
         return JsonResponse({"error": str(exc), "code": "zabbix_api_error", "rpc_code": exc.code}, status=502)
+
+
+@csrf_exempt
+@require_POST
+@require_role("viewer")
+def zabbix_list_remote_templates(request: HttpRequest) -> JsonResponse:
+    """List templates from a connected Zabbix server so users can pull & customize them."""
+    try:
+        body = _parse_json_body(request)
+        profile, token = _resolve_zabbix_target(body)
+        client = _make_zabbix_client(profile, token)
+        search = str(body.get("search") or "").strip()
+        limit = min(100, max(1, int(body.get("limit") or 40)))
+        templates = client.list_templates(search=search, limit=limit)
+        return JsonResponse({"templates": templates, "profile": profile.name})
+    except TemplateBuilderError as exc:
+        return _error_response(exc)
+    except ZabbixApiError as exc:
+        return JsonResponse({"error": str(exc), "code": "zabbix_api_error", "rpc_code": exc.code}, status=502)
+
+
+@csrf_exempt
+@require_POST
+@require_role("editor")
+def zabbix_pull_remote_template(request: HttpRequest) -> JsonResponse:
+    """Pull a template directly from Zabbix (`configuration.export`) and import into canonical IR."""
+    ctx = build_request_context(request)
+    try:
+        body = _parse_json_body(request)
+        template_id = str(body.get("templateid") or "").strip()
+        if not template_id:
+            raise TemplateBuilderError("Campo 'templateid' é obrigatório", field="templateid")
+        clone_suffix = bool(body.get("clone_as_custom", True))
+
+        profile, token = _resolve_zabbix_target(body)
+        client = _make_zabbix_client(profile, token)
+        raw_yaml = client.export_template(template_id, fmt="yaml")
+        ir, warnings = import_yaml(raw_yaml)
+        if clone_suffix:
+            from core.ir import zabbix_uuid
+
+            new_uuid = zabbix_uuid()
+            ir["id"] = new_uuid
+            ir["uuid"] = new_uuid
+            ir["name"] = f"{ir['name']} (Custom)"
+            ir["template"] = f"{ir['template']} (Custom)"
+
+        lint = lint_template(ir)
+        audit.record(
+            AuditEvent(
+                action="zabbix.pull",
+                target_type="template",
+                target_id=ir["id"],
+                actor_username=ctx.actor.username,
+                actor_source=ctx.actor.auth_source,
+                request_id=ctx.request_id,
+                metadata={"profile": profile.name, "remote_templateid": template_id, "name": ir["name"]},
+            )
+        )
+        return JsonResponse({"template": ir, "warnings": warnings, "lint": lint})
+    except TemplateBuilderError as exc:
+        return _error_response(exc)
+    except ZabbixApiError as exc:
+        return JsonResponse({"error": str(exc), "code": "zabbix_api_error", "rpc_code": exc.code}, status=502)
+
+
+@csrf_exempt
+@require_POST
+@require_role("editor")
+def export_template_gitops(request: HttpRequest, template_id: str) -> JsonResponse:
+    """Write a deterministic YAML export into `gitops_templates/` for Git-based promotion workflows."""
+    ctx = build_request_context(request)
+    tpl = repo.get(template_id)
+    if not tpl:
+        return JsonResponse({"error": "Template não encontrado"}, status=404)
+    target_version = (request.GET.get("version") or "").strip() or tpl.get("version", "7.0")
+    try:
+        content = export_yaml(tpl, target_version=target_version)
+    except TemplateBuilderError as exc:
+        return _error_response(exc)
+
+    gitops_dir = Path(settings.BASE_DIR) / "gitops_templates"
+    gitops_dir.mkdir(parents=True, exist_ok=True)
+    filename = _safe_filename(tpl["name"], "yaml")
+    out_path = gitops_dir / filename
+    out_path.write_text(content, encoding="utf-8")
+
+    audit.record(
+        AuditEvent(
+            action="template.export_gitops",
+            target_type="template",
+            target_id=tpl["id"],
+            actor_username=ctx.actor.username,
+            actor_source=ctx.actor.auth_source,
+            request_id=ctx.request_id,
+            metadata={"file": str(out_path.relative_to(settings.BASE_DIR)), "version": target_version},
+        )
+    )
+    return JsonResponse({"ok": True, "path": str(out_path.relative_to(settings.BASE_DIR)), "version": target_version})

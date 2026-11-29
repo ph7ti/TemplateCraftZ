@@ -54,6 +54,7 @@
         <div id="export-menu" class="menu hidden">
           <button data-export="yaml">Baixar YAML</button>
           <button data-export="xml">Baixar XML</button>
+          <button id="export-gitops-btn" type="button">Salvar em gitops_templates/</button>
         </div>
       </div>
       <div id="user-pill" class="user-pill hidden" title="Usuário autenticado">
@@ -323,6 +324,18 @@
           <input id="zbx-publish-confirm" type="checkbox" />
         </label>
         <button type="button" id="zbx-publish-btn" class="btn danger sm">3. Publicar Template no Zabbix</button>
+      </div>
+
+      <div class="subcard" style="margin-top:12px;">
+        <strong>Puxar Template direto do Zabbix (para customizar aqui)</strong>
+        <div class="input-with-extra" style="margin-top:6px;">
+          <input id="zbx-remote-search" type="search" placeholder="Ex.: Linux by Zabbix agent, Windows, Proxmox…" />
+          <button type="button" id="zbx-search-remote-btn" class="btn sm">Buscar</button>
+        </div>
+        <label class="inline-check" style="margin-top:6px !important;">
+          <input id="zbx-pull-clone" type="checkbox" checked /> Clonar com novo UUID e sufixo "(Custom)" (não sobrescreve o oficial)
+        </label>
+        <div id="zbx-remote-list" class="rev-list" style="margin-top:8px; max-height:180px;"></div>
       </div>
 
       <div id="zbx-result-box" class="zbx-result hidden"></div>

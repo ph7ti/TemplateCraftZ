@@ -795,6 +795,22 @@ function wireEvents() {
       downloadExport(btn.dataset.export);
     })
   );
+  document.getElementById("export-gitops-btn")?.addEventListener("click", async () => {
+    exportMenu.classList.add("hidden");
+    const tid = state.template.id;
+    if (!state.saved.some((t) => t.id === tid)) {
+      toast("Salve o template primeiro antes de exportar para gitops_templates/", true);
+      return;
+    }
+    try {
+      const res = await api(`/templates/${tid}/export-gitops?version=${encodeURIComponent(state.template.version)}`, {
+        method: "POST",
+      });
+      toast(`Exportado para ${res.path} (Zabbix ${res.version})`);
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
   document.addEventListener("click", () => exportMenu.classList.add("hidden"));
 }
 
@@ -820,7 +836,14 @@ async function loadAuthSession() {
 
 async function boot() {
   initBlockEditor(editorCallbacks);
-  initZabbixModal({ toast, syncMeta: readMetaInputs });
+  initZabbixModal({
+    toast,
+    syncMeta: readMetaInputs,
+    onPullTemplate: (tpl, lint) => {
+      setTemplate(tpl, { autoLayout: true });
+      if (lint) renderLintReport(lint);
+    },
+  });
   initStage4Modals({
     toast,
     syncMeta: readMetaInputs,

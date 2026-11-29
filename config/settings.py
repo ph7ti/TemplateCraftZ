@@ -11,6 +11,15 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+# Auto-load local `.env` when present without overriding existing process env vars
+_dotenv_path = BASE_DIR / ".env"
+if _dotenv_path.exists():
+    for _raw_line in _dotenv_path.read_text(encoding="utf-8").splitlines():
+        _line = _raw_line.strip()
+        if _line and not _line.startswith("#") and "=" in _line:
+            _k, _v = _line.split("=", 1)
+            os.environ.setdefault(_k.strip(), _v.strip().strip('"').strip("'"))
+
 SECRET_KEY = os.environ.get(
     "DJANGO_SECRET_KEY",
     "dev-insecure-templatecraftz-change-in-staging-and-prod",

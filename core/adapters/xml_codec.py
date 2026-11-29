@@ -11,7 +11,7 @@ from .zabbix_schema import build_zabbix_export_dict, parse_zabbix_export_dict
 # Mapping of list container tag -> singular child element tag in Zabbix XML schema
 _LIST_ITEM_TAGS = {
     "groups": "group",
-    "template_groups": "group",
+    "template_groups": "template_group",
     "templates": "template",
     "items": "item",
     "triggers": "trigger",

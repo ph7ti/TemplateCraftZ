@@ -21,6 +21,7 @@ def _api_patterns(prefix: str):
         path(f"{prefix}templates/<str:template_id>/revisions/<int:revision_number>", views.template_revision_detail),
         path(f"{prefix}templates/<str:template_id>/revisions/<int:revision_number>/restore", views.template_revision_restore),
         path(f"{prefix}templates/<str:template_id>/export", views.export_saved_template),
+        path(f"{prefix}templates/<str:template_id>/export-gitops", views.export_template_gitops),
         path(f"{prefix}export", views.export_current),
         path(f"{prefix}export/diff", views.export_version_diff),
         path(f"{prefix}wizard/options", views.wizard_options_view),
@@ -38,6 +39,8 @@ def _api_patterns(prefix: str):
         path(f"{prefix}zabbix/test-connection", views.zabbix_test_connection),
         path(f"{prefix}zabbix/dry-run", views.zabbix_dry_run),
         path(f"{prefix}zabbix/publish", views.zabbix_publish),
+        path(f"{prefix}zabbix/templates", views.zabbix_list_remote_templates),
+        path(f"{prefix}zabbix/pull", views.zabbix_pull_remote_template),
         path(f"{prefix}audit", views.audit_recent),
     ]
 

@@ -1,5 +1,17 @@
 # Changelog — TemplateCraftZ
 
+## [Etapa 6] — 2026-11-29
+
+### Adicionado
+- **Puxar Template direto do Zabbix** (`/api/v1/zabbix/templates` e `/api/v1/zabbix/pull` + busca/pull na UI): busca templates existentes no servidor Zabbix, exporta via `configuration.export`, clona opcionalmente com novo UUIDv4 `(Custom)` e abre automaticamente no **Modo Bloco** e no **Auditor Anti-Fadiga**.
+- **Exportação GitOps** (`/api/v1/templates/:id/export-gitops`): salva YAML normalizado na pasta `gitops_templates/` com registro em `AuditLogEntry`.
+- Auto-carregamento seguro do arquivo `.env` local em `config/settings.py` (sem sobrescrever variáveis de ambiente do sistema).
+- Validação end-to-end contra servidor **Zabbix 7.0.32 real** (**28/28 dry-runs `importcompare` com 0 falhas** + publicação real via `configuration.import` confirmada) e suíte ampliada para **72 testes passando**.
+
+### Corrigido
+- **XML Zabbix 6.4/7.0 (`core/adapters/xml_codec.py`):** corrigida a tag filha dentro de `<template_groups>` para `<template_group>` (conforme validação do Zabbix 7.0 real).
+- **UUIDv4 estrito (`core/ir.py`, `core/validator.py`):** `zabbix_uuid()` agora garante bits RFC-4122 UUIDv4 mesmo para UUIDs determinísticos de grupos, passando na validação `UUIDv4 is expected` do `configuration.import` real.
+
 ## [Etapa 5] — 2026-11-29
 
 ### Adicionado

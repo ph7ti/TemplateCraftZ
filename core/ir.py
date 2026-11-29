@@ -89,13 +89,21 @@ FILTER_OPERATORS = ("MATCHES_REGEX", "NOT_MATCHES_REGEX", "EXISTS", "NOT_EXISTS"
 
 
 def zabbix_uuid(seed: Optional[str] = None) -> str:
-    """Return a Zabbix-compliant 32-char lowercase hex UUIDv4/v5 without hyphens."""
+    """Return a Zabbix-compliant 32-char lowercase hex RFC-4122 UUIDv4 without hyphens.
+
+    Zabbix 6.0+ strictly validates UUIDv4 version/variant nibbles on `configuration.import`.
+    Deterministic seeds (e.g. template group names) derive bytes via SHA-1 and force
+    RFC-4122 v4 version/variant bits so they remain both stable and valid UUIDv4.
+    """
     if seed is None:
         return uuid.uuid4().hex
     cleaned = str(seed).strip().lower().replace("-", "")
     if is_valid_zabbix_uuid(cleaned):
         return cleaned
-    return uuid.uuid5(_UUID_NAMESPACE, str(seed)).hex
+    raw = bytearray(uuid.uuid5(_UUID_NAMESPACE, str(seed)).bytes)
+    raw[6] = (raw[6] & 0x0F) | 0x40  # version 4
+    raw[8] = (raw[8] & 0x3F) | 0x80  # RFC 4122 variant
+    return uuid.UUID(bytes=bytes(raw)).hex
 
 
 def _require(condition: bool, message: str, *, field: str = "", code: str = "validation_error") -> None:

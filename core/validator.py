@@ -6,7 +6,7 @@ import re
 from typing import Any, List, Tuple
 
 _KEY_NAME_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
-_ZABBIX_UUID_RE = re.compile(r"^[0-9a-f]{32}$")
+_ZABBIX_UUID_RE = re.compile(r"^[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}$")
 _INTERVAL_SIMPLE_RE = re.compile(r"^(?:0|\d+[smhdw]?)$")
 _MACRO_NAME_RE = re.compile(r"^\{\$([A-Z0-9_.]+)(?::(?:\"[^\"]*\"|[^}]+))?\}$")
 _LLD_MACRO_RE = re.compile(r"\{#[A-Z0-9_.]+\}")
