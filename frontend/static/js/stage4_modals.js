@@ -9,13 +9,56 @@ import { api, escapeHtml } from "./api.js";
 import { state } from "./state.js";
 
 let cbs = {};
+let wizardCatalog = null;
+
+async function ensureWizardCatalog() {
+  if (wizardCatalog) return wizardCatalog;
+  wizardCatalog = await api("/wizard/options");
+  return wizardCatalog;
+}
+
+function renderWizardModulesForAsset(assetId) {
+  const container = document.getElementById("wiz-modules-container");
+  const refEl = document.getElementById("wiz-official-ref");
+  const nameInput = document.getElementById("wiz-name");
+  if (!container || !wizardCatalog) return;
+
+  const asset = (wizardCatalog.assets || []).find((a) => a.id === assetId) || wizardCatalog.assets?.[0];
+  if (!asset) return;
+  if (refEl) refEl.textContent = `Ref. oficial: ${asset.official_ref}`;
+  if (nameInput && !nameInput.value.trim()) {
+    nameInput.placeholder = `Ex.: ${asset.default_name}`;
+  }
+
+  container.innerHTML = (asset.modules || [])
+    .map(
+      (m) => `<label class="inline-check wiz-mod-card">
+        <input type="checkbox" name="wiz-module" value="${escapeHtml(m.id)}" ${m.recommended ? "checked" : ""} />
+        <div>
+          <strong>${escapeHtml(m.label)}</strong>
+          <div class="muted small">${escapeHtml(m.hint || "")}</div>
+        </div>
+      </label>`
+    )
+    .join("");
+}
 
 export function initStage4Modals(callbacks) {
   cbs = callbacks;
 
   // 1. Wizard modal
-  document.getElementById("wizard-btn")?.addEventListener("click", () => {
+  document.getElementById("wizard-btn")?.addEventListener("click", async () => {
     document.getElementById("wizard-modal")?.classList.remove("hidden");
+    try {
+      await ensureWizardCatalog();
+      const assetSel = document.getElementById("wiz-asset");
+      renderWizardModulesForAsset(assetSel?.value || "linux");
+    } catch (err) {
+      cbs.toast?.(err.message, true);
+    }
+  });
+  document.getElementById("wiz-asset")?.addEventListener("change", (e) => {
+    renderWizardModulesForAsset(e.target.value);
   });
   document.getElementById("close-wizard-modal")?.addEventListener("click", () => {
     document.getElementById("wizard-modal")?.classList.add("hidden");

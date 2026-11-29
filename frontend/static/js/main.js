@@ -798,6 +798,26 @@ function wireEvents() {
   document.addEventListener("click", () => exportMenu.classList.add("hidden"));
 }
 
+async function loadAuthSession() {
+  try {
+    const me = await api("/auth/me");
+    const pill = document.getElementById("user-pill");
+    const label = document.getElementById("user-pill-label");
+    const logoutForm = document.getElementById("logout-form");
+    const csrfInput = document.getElementById("logout-csrf");
+    if (!pill || !label) return;
+    const role = (me.user?.roles || []).includes("admin")
+      ? "admin"
+      : (me.user?.roles || [])[0] || "viewer";
+    label.textContent = `${me.user?.username || "local-dev"} (${role})`;
+    pill.classList.remove("hidden");
+    if (me.auth_mode === "enforced" && logoutForm) {
+      logoutForm.classList.remove("hidden");
+      if (csrfInput) csrfInput.value = getCookie("csrftoken");
+    }
+  } catch {}
+}
+
 async function boot() {
   initBlockEditor(editorCallbacks);
   initZabbixModal({ toast, syncMeta: readMetaInputs });
@@ -811,6 +831,7 @@ async function boot() {
     },
   });
   wireEvents();
+  await loadAuthSession();
   await loadCatalogs();
   await loadSaved();
   setMode("block");

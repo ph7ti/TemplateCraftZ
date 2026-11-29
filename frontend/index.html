@@ -56,6 +56,13 @@
           <button data-export="xml">Baixar XML</button>
         </div>
       </div>
+      <div id="user-pill" class="user-pill hidden" title="Usuário autenticado">
+        <span id="user-pill-label"></span>
+        <form id="logout-form" method="post" action="/logout/" class="hidden" style="display:inline;">
+          <input type="hidden" name="csrfmiddlewaretoken" id="logout-csrf" />
+          <button type="submit" class="btn ghost sm">Sair</button>
+        </form>
+      </div>
     </div>
   </header>
 
@@ -350,17 +357,11 @@
       </label>
 
       <div class="subcard">
-        <strong>Módulos recomendados para incluir:</strong>
-        <div class="wizard-checks">
-          <label class="inline-check"><input type="checkbox" name="wiz-module" value="cpu" checked /> CPU sustentada</label>
-          <label class="inline-check"><input type="checkbox" name="wiz-module" value="disk_io" checked /> I/O de disco sustentado</label>
-          <label class="inline-check"><input type="checkbox" name="wiz-module" value="reboot" checked /> Reboot inesperado vs. manutenção</label>
-          <label class="inline-check"><input type="checkbox" name="wiz-module" value="filesystems_lld" checked /> Partições / Volumes (LLD)</label>
-          <label class="inline-check"><input type="checkbox" name="wiz-module" value="windows_services_lld" /> Serviços Automáticos (Windows LLD)</label>
-          <label class="inline-check"><input type="checkbox" name="wiz-module" value="snmp_interfaces_lld" /> Interfaces de Rede (SNMP LLD)</label>
-          <label class="inline-check"><input type="checkbox" name="wiz-module" value="tls" /> Certificado TLS / Expiração SSL</label>
-          <label class="inline-check"><input type="checkbox" name="wiz-module" value="ping" checked /> Ping / Conectividade ICMP</label>
+        <div class="label-row">
+          <strong>Módulos recomendados para este sistema</strong>
+          <span id="wiz-official-ref" class="muted small"></span>
         </div>
+        <div id="wiz-modules-container" class="wizard-checks"></div>
       </div>
 
       <div class="field-row">

@@ -23,6 +23,7 @@ from core.catalog import (
     get_lld_presets,
     get_recipe,
     get_recipes,
+    get_wizard_options,
 )
 from core.context import AuditEvent, EnvironmentProfile
 from core.integrations import ZabbixApiClient, ZabbixApiError, normalize_zabbix_rpc_url, resolve_zabbix_token
@@ -32,6 +33,7 @@ from core.linter import apply_quick_fix, lint_template
 from core.trigger_builder import compile_guided_trigger, infer_guided_meta
 from .auth_context import build_request_context
 from .models import ZabbixEnvironmentProfile
+from .rbac import require_role
 from .repository import DjangoAuditLogger, DjangoTemplateRepository
 
 repo = DjangoTemplateRepository()
@@ -62,6 +64,7 @@ def _safe_filename(name: str, ext: str) -> str:
 
 
 @ensure_csrf_cookie
+@require_role("viewer", api=False)
 def index(request: HttpRequest) -> HttpResponse:
     return render(request, "index.html")
 
@@ -111,8 +114,13 @@ def get_recipe_detail(request: HttpRequest, recipe_id: str) -> JsonResponse:
 @require_http_methods(["GET", "POST"])
 def templates_collection(request: HttpRequest) -> JsonResponse:
     if request.method == "GET":
-        return JsonResponse({"templates": repo.list()})
+        return require_role("viewer")(lambda req: JsonResponse({"templates": repo.list()}))(request)
 
+    return _create_template_handler(request)
+
+
+@require_role("editor")
+def _create_template_handler(request: HttpRequest) -> JsonResponse:
     ctx = build_request_context(request)
     try:
         raw = _parse_json_body(request)
@@ -137,11 +145,20 @@ def templates_collection(request: HttpRequest) -> JsonResponse:
 @require_http_methods(["GET", "PUT", "DELETE"])
 def template_detail(request: HttpRequest, template_id: str) -> JsonResponse:
     if request.method == "GET":
-        tpl = repo.get(template_id)
-        if not tpl:
-            return JsonResponse({"error": "Template não encontrado"}, status=404)
-        return JsonResponse({"template": tpl})
+        return _get_template_handler(request, template_id)
+    return _mutate_template_handler(request, template_id)
 
+
+@require_role("viewer")
+def _get_template_handler(request: HttpRequest, template_id: str) -> JsonResponse:
+    tpl = repo.get(template_id)
+    if not tpl:
+        return JsonResponse({"error": "Template não encontrado"}, status=404)
+    return JsonResponse({"template": tpl})
+
+
+@require_role("editor")
+def _mutate_template_handler(request: HttpRequest, template_id: str) -> JsonResponse:
     ctx = build_request_context(request)
     if request.method == "PUT":
         try:
@@ -195,6 +212,7 @@ def template_revision_detail(request: HttpRequest, template_id: str, revision_nu
 
 @csrf_exempt
 @require_POST
+@require_role("editor")
 def template_revision_restore(request: HttpRequest, template_id: str, revision_number: int) -> JsonResponse:
     ctx = build_request_context(request)
     try:
@@ -228,6 +246,11 @@ def export_version_diff(request: HttpRequest) -> JsonResponse:
         return JsonResponse(result)
     except TemplateBuilderError as exc:
         return _error_response(exc)
+
+
+@require_GET
+def wizard_options_view(request: HttpRequest) -> JsonResponse:
+    return JsonResponse(get_wizard_options())
 
 
 @csrf_exempt
@@ -420,6 +443,7 @@ def infer_trigger_view(request: HttpRequest) -> JsonResponse:
 
 
 @require_GET
+@require_role("admin")
 def audit_recent(request: HttpRequest) -> JsonResponse:
     return JsonResponse({"events": audit.recent(limit=50)})
 
@@ -490,8 +514,15 @@ def _make_zabbix_client(profile: EnvironmentProfile, token: str) -> ZabbixApiCli
 @require_http_methods(["GET", "POST"])
 def environments_collection(request: HttpRequest) -> JsonResponse:
     if request.method == "GET":
-        return JsonResponse({"environments": [_serialize_env_profile(e) for e in ZabbixEnvironmentProfile.objects.all()]})
+        return require_role("viewer")(
+            lambda req: JsonResponse({"environments": [_serialize_env_profile(e) for e in ZabbixEnvironmentProfile.objects.all()]})
+        )(request)
 
+    return _save_environment_handler(request)
+
+
+@require_role("admin")
+def _save_environment_handler(request: HttpRequest) -> JsonResponse:
     ctx = build_request_context(request)
     try:
         body = _parse_json_body(request)
@@ -536,6 +567,7 @@ def environments_collection(request: HttpRequest) -> JsonResponse:
 
 @csrf_exempt
 @require_http_methods(["DELETE"])
+@require_role("admin")
 def environment_detail(request: HttpRequest, env_id: int) -> JsonResponse:
     deleted, _ = ZabbixEnvironmentProfile.objects.filter(pk=env_id).delete()
     if not deleted:
@@ -545,6 +577,7 @@ def environment_detail(request: HttpRequest, env_id: int) -> JsonResponse:
 
 @csrf_exempt
 @require_POST
+@require_role("editor")
 def zabbix_test_connection(request: HttpRequest) -> JsonResponse:
     try:
         body = _parse_json_body(request)
@@ -562,6 +595,7 @@ def zabbix_test_connection(request: HttpRequest) -> JsonResponse:
 
 @csrf_exempt
 @require_POST
+@require_role("editor")
 def zabbix_dry_run(request: HttpRequest) -> JsonResponse:
     """Export template for the target Zabbix version and validate via `configuration.importcompare`."""
     ctx = build_request_context(request)
@@ -601,6 +635,7 @@ def zabbix_dry_run(request: HttpRequest) -> JsonResponse:
 
 @csrf_exempt
 @require_POST
+@require_role("editor")
 def zabbix_publish(request: HttpRequest) -> JsonResponse:
     """Publish a validated template to a target Zabbix server obeying EnvironmentProfile guardrails."""
     ctx = build_request_context(request)

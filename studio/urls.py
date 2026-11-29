@@ -2,12 +2,13 @@
 
 from django.urls import path
 
-from . import views
+from . import auth_views, views
 
 
 def _api_patterns(prefix: str):
     return [
         path(f"{prefix}health", views.health),
+        path(f"{prefix}auth/me", auth_views.auth_me),
         path(f"{prefix}base-templates", views.list_base_templates),
         path(f"{prefix}base-templates/<str:template_id>", views.get_base_template_detail),
         path(f"{prefix}recipes", views.list_recipes),
@@ -22,6 +23,7 @@ def _api_patterns(prefix: str):
         path(f"{prefix}templates/<str:template_id>/export", views.export_saved_template),
         path(f"{prefix}export", views.export_current),
         path(f"{prefix}export/diff", views.export_version_diff),
+        path(f"{prefix}wizard/options", views.wizard_options_view),
         path(f"{prefix}wizard/generate", views.wizard_generate_view),
         path(f"{prefix}import", views.import_template),
         path(f"{prefix}lint", views.lint_current),
@@ -42,6 +44,13 @@ def _api_patterns(prefix: str):
 
 urlpatterns = [
     path("", views.index, name="index"),
+    path("login/", auth_views.login_view, name="login"),
+    path("logout/", auth_views.logout_view, name="logout"),
+    path("auth/oidc/login", auth_views.oidc_login, name="oidc_login"),
+    path("auth/oidc/callback", auth_views.oidc_callback, name="oidc_callback"),
+    path("auth/saml/metadata", auth_views.saml_metadata, name="saml_metadata"),
+    path("auth/saml/login", auth_views.saml_login, name="saml_login"),
+    path("auth/saml/acs", auth_views.saml_acs, name="saml_acs"),
     *_api_patterns("api/v1/"),
     *_api_patterns("api/"),
 ]

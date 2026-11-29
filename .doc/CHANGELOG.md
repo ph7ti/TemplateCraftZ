@@ -1,5 +1,19 @@
 # Changelog — TemplateCraftZ
 
+## [Etapa 5] — 2026-11-29
+
+### Adicionado
+- **Assistente Guiado Dinâmico alinhado à documentação oficial Zabbix 7.0** (`/api/v1/wizard/options`): exibe apenas módulos tecnicamente pertinentes ao sistema selecionado (Linux + Systemd Agent 2, Windows + Perf Counters EN + EventLog + Services, API REST/Web + Certificado TLS Agent 2, SNMP MIB-II + IF-MIB LLD, Custom/External/Trapper).
+- **Autenticação Enterprise Plugável** (`/login/`, `/logout/`, `/api/v1/auth/me`) suportando os 4 métodos:
+  1. **Usuário Local** (Django auth + tela de login com Dark Mode).
+  2. **LDAP / Active Directory** (hook `django-auth-ldap`) e **Kerberos / SPNEGO** via proxy reverso confiável com allowlist de IPs (`AUTH_TRUSTED_PROXY_IPS`).
+  3. **OIDC (Keycloak)** com Discovery + Authorization Code + PKCE `S256` (`/auth/oidc/login`, `/auth/oidc/callback`) e sincronização automática de roles/grupos.
+  4. **SAML 2.0** (`/auth/saml/metadata`, `/auth/saml/login`, `/auth/saml/acs`).
+- **RBAC por papel e ambiente** (`viewer`, `editor`, `publisher`, `admin`) ativo em `TEMPLATECRAFTZ_AUTH_MODE=enforced` (mantendo `dev_anonymous` para lab local).
+- **Camadas de Hardening:** proteção anti-SSRF no conector Zabbix (bloqueio de metadata/link-local + allowlist `ZABBIX_ALLOWED_HOSTS`), headers de segurança HTTP (CSP, `nosniff`, `Referrer-Policy`, `Permissions-Policy`), cookies seguros e rate limiting em rotas sensíveis.
+- **Deploy com PostgreSQL & Docker:** `Dockerfile` não-root, `docker-compose.yml` (App + PostgreSQL 16 + profile opcional `keycloak`), `.env.example` e `requirements-enterprise.txt`.
+- Suíte de testes ampliada para **69 testes passando**.
+
 ## [Etapa 4] — 2026-11-29
 
 ### Adicionado

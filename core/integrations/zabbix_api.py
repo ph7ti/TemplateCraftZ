@@ -12,12 +12,16 @@ Primary safety feature:
 
 from __future__ import annotations
 
+import ipaddress
 import json
+import os
 import ssl
 import urllib.error
 import urllib.parse
 import urllib.request
 from typing import Any, Callable, Dict, Optional
+
+_BLOCKED_METADATA_HOSTS = {"169.254.169.254", "169.254.170.2", "metadata.google.internal", "fd00:ec2::254"}
 
 DEFAULT_IMPORT_RULES: Dict[str, Dict[str, bool]] = {
     "template_groups": {"createMissing": True, "updateExisting": True},
@@ -48,13 +52,37 @@ class ZabbixApiError(RuntimeError):
 
 
 def normalize_zabbix_rpc_url(base_url: str) -> str:
-    """Validate and normalize a Zabbix server URL to its `api_jsonrpc.php` endpoint."""
+    """Validate (including anti-SSRF checks) and normalize a Zabbix server URL to `api_jsonrpc.php`."""
     raw = str(base_url or "").strip()
     if not raw:
         raise ZabbixApiError("URL do servidor Zabbix é obrigatória")
     parsed = urllib.parse.urlparse(raw)
     if parsed.scheme not in {"http", "https"} or not parsed.netloc:
         raise ZabbixApiError("URL do Zabbix inválida. Use http:// ou https:// com hostname/IP válido.")
+
+    host = (parsed.hostname or "").strip().lower()
+    if not host:
+        raise ZabbixApiError("Hostname do servidor Zabbix inválido.")
+
+    # Anti-SSRF: block cloud metadata endpoints (while still allowing RFC1918 lab/Proxmox IPs)
+    if host in _BLOCKED_METADATA_HOSTS:
+        raise ZabbixApiError(f"Host bloqueado por política anti-SSRF: {host}")
+    try:
+        ip_obj = ipaddress.ip_address(host)
+        if ip_obj.is_link_local or ip_obj.is_multicast:
+            raise ZabbixApiError(f"Endereço IP bloqueado por política anti-SSRF: {host}")
+    except ValueError:
+        pass
+
+    # Optional strict host allowlist for staging/production
+    allowlist_raw = os.environ.get("ZABBIX_ALLOWED_HOSTS", "").strip()
+    if allowlist_raw:
+        allowed = {h.strip().lower() for h in allowlist_raw.split(",") if h.strip()}
+        if host not in allowed:
+            raise ZabbixApiError(
+                f"Host '{host}' não está na allowlist ZABBIX_ALLOWED_HOSTS configurada pelo administrador."
+            )
+
     if parsed.path.endswith("api_jsonrpc.php"):
         return raw
     return raw.rstrip("/") + "/api_jsonrpc.php"

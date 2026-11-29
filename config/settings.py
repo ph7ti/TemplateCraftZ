@@ -35,10 +35,13 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "studio.middleware.SecurityHeadersMiddleware",
+    "studio.middleware.SimpleRateLimitMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "studio.middleware.TrustedProxyKerberosMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -96,5 +99,36 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # TemplateCraftZ auth mode guardrail:
-# "dev_anonymous" in local lab; Stage 5 switches to "enforced" (Local / OIDC / LDAP / SAML)
+# "dev_anonymous" in local lab; "enforced" in staging/production (Local / OIDC / LDAP / Kerberos / SAML)
 TEMPLATECRAFTZ_AUTH_MODE = os.environ.get("TEMPLATECRAFTZ_AUTH_MODE", "dev_anonymous")
+LOGIN_URL = "/login/"
+
+# Cookie & session security hardening
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_AGE = int(os.environ.get("SESSION_COOKIE_AGE", "28800"))  # 8h
+if not DEBUG:
+    SESSION_COOKIE_SECURE = os.environ.get("COOKIE_SECURE", "true").lower() in {"1", "true", "yes"}
+    CSRF_COOKIE_SECURE = SESSION_COOKIE_SECURE
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+# Pluggable authentication backends (Local + optional django-auth-ldap when installed & enabled)
+AUTHENTICATION_BACKENDS = ["django.contrib.auth.backends.ModelBackend"]
+if os.environ.get("AUTH_LDAP_ENABLED", "false").lower() in {"1", "true", "yes"}:
+    try:
+        import ldap  # type: ignore  # noqa: F401
+        from django_auth_ldap.config import LDAPSearch  # type: ignore
+
+        AUTHENTICATION_BACKENDS.insert(0, "django_auth_ldap.backend.LDAPBackend")
+        AUTH_LDAP_SERVER_URI = os.environ.get("AUTH_LDAP_SERVER_URI", "")
+        AUTH_LDAP_BIND_DN = os.environ.get("AUTH_LDAP_BIND_DN", "")
+        AUTH_LDAP_BIND_PASSWORD = os.environ.get("AUTH_LDAP_BIND_PASSWORD", "")
+        AUTH_LDAP_USER_SEARCH = LDAPSearch(
+            os.environ.get("AUTH_LDAP_USER_SEARCH_BASE", "dc=example,dc=local"),
+            ldap.SCOPE_SUBTREE,
+            os.environ.get("AUTH_LDAP_USER_FILTER", "(uid=%(user)s)"),
+        )
+    except ImportError:
+        pass
+

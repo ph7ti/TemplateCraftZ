@@ -1,0 +1,7 @@
+-r requirements.txt
+gunicorn>=23.0,<24
+psycopg[binary]>=3.2,<4
+whitenoise>=6.8,<7
+# Optional enterprise directory / SAML libraries (uncomment when using direct LDAP or direct SAML):
+# django-auth-ldap>=5.1,<6
+# python3-saml>=1.16,<2
