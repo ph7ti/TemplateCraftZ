@@ -1,5 +1,11 @@
 # Changelog — TemplateCraftZ
 
+## [Documentação Beta] — 2026-11-29
+
+### Adicionado
+- [`.doc/GUIA-DE-USO.md`](./GUIA-DE-USO.md): manual completo de operação do TemplateCraftZ cobrindo os 3 modos, Assistente Guiado, Puxar/Exportar direto para o Zabbix (`create`/`overwrite`/`versioned`), Dry-Run, Diff `6↔7`, Revisões e GitOps.
+- [`.doc/GUIA-KEYCLOAK-E-AUTENTICACAO.md`](./GUIA-KEYCLOAK-E-AUTENTICACAO.md): passo a passo completo para configurar Keycloak (Realm, Client OIDC + PKCE `S256`, Protocol Mapper de roles para `userinfo`, RBAC), Usuário Local, LDAP/AD, Kerberos (SPNEGO) e SAML 2.0.
+
 ## [Etapa 6.1] — 2026-11-29
 
 ### Adicionado

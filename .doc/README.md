@@ -4,6 +4,8 @@ Esta pasta (`.doc/`) contém o resumo versionado das decisões de arquitetura, r
 
 ## Documentos disponíveis
 
+- [GUIA-DE-USO.md](./GUIA-DE-USO.md) — Manual completo de uso do app (os 3 modos, Assistente Guiado, Auditor Anti-Fadiga, Dry-Run, Puxar/Exportar direto para o Zabbix e GitOps).
+- [GUIA-KEYCLOAK-E-AUTENTICACAO.md](./GUIA-KEYCLOAK-E-AUTENTICACAO.md) — Passo a passo para configurar Keycloak (OIDC + PKCE + RBAC), Local, LDAP/AD, Kerberos e SAML 2.0.
 - [ARQUITETURA-E-ROADMAP.md](./ARQUITETURA-E-ROADMAP.md) — Visão geral da arquitetura, decisão de stack, guardrails para evolução sem quebras e roadmap em etapas.
 - [CHANGELOG.md](./CHANGELOG.md) — Resumo cronológico do que foi criado e modificado no projeto.
 

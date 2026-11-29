@@ -38,6 +38,12 @@ TemplateCraftZ/
 └── tests/          # Suíte de testes unitários e de integração Django
 ```
 
+## Documentação
+
+- [Guia de Uso Completo](.doc/GUIA-DE-USO.md) — Como usar os 3 modos (Bloco, Visual Guiado e Avançado), Assistente Guiado, Auditor Anti-Fadiga, Dry-Run e Exportação Direta para o Zabbix.
+- [Guia de Configuração do Keycloak & Autenticação Enterprise](.doc/GUIA-KEYCLOAK-E-AUTENTICACAO.md) — Passo a passo de OIDC/Keycloak + RBAC, Usuário Local, LDAP/AD, Kerberos (SPNEGO) e SAML 2.0.
+- [Arquitetura e Roadmap](.doc/ARQUITETURA-E-ROADMAP.md) e [Changelog](.doc/CHANGELOG.md).
+
 ## Testes
 
 ```bash
