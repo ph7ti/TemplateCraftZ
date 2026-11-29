@@ -52,6 +52,7 @@
       <div class="menu-wrap">
         <button id="export-menu-btn" class="btn">Exportar ▾</button>
         <div id="export-menu" class="menu hidden">
+          <button id="export-direct-zabbix-btn" type="button"><strong>Exportar direto para o Zabbix…</strong></button>
           <button data-export="yaml">Baixar YAML</button>
           <button data-export="xml">Baixar XML</button>
           <button id="export-gitops-btn" type="button">Salvar em gitops_templates/</button>
@@ -319,11 +320,22 @@
       </div>
 
       <div class="subcard" style="margin-top:12px;">
+        <strong>3. Exportar / Criar Template direto no Zabbix</strong>
+        <label style="margin-top:6px;">Modo de exportação no servidor Zabbix
+          <select id="zbx-publish-mode">
+            <option value="create">Criar novo no Zabbix (falha se já existir com mesmo nome)</option>
+            <option value="overwrite">Sobrescrever template existente no Zabbix</option>
+            <option value="versioned">Versionar no Zabbix (cria cópia v2, v3… sem alterar o anterior)</option>
+          </select>
+        </label>
+        <label id="zbx-version-tag-wrap" class="hidden">Sufixo de versão personalizado (opcional, padrão automático v2, v3…)
+          <input id="zbx-version-tag" type="text" placeholder="Ex.: v2 ou v2026.11" />
+        </label>
         <label class="label-row">
-          <span>Confirmar gravação no servidor Zabbix selecionado (passo opcional)</span>
+          <span>Confirmar gravação no servidor Zabbix selecionado</span>
           <input id="zbx-publish-confirm" type="checkbox" />
         </label>
-        <button type="button" id="zbx-publish-btn" class="btn danger sm">3. Publicar Template no Zabbix</button>
+        <button type="button" id="zbx-publish-btn" class="btn primary sm">3. Exportar direto para o Zabbix</button>
       </div>
 
       <div class="subcard" style="margin-top:12px;">

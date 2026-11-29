@@ -258,6 +258,15 @@ class ZabbixApiClient:
         res = self.call("template.get", params, authenticated=True)
         return res if isinstance(res, list) else []
 
+    def find_templates_by_host(self, host_name: str) -> list[Dict[str, Any]]:
+        """Exact lookup of templates matching technical `host` name (including UUID for overwrite sync)."""
+        res = self.call(
+            "template.get",
+            {"output": ["templateid", "host", "name", "uuid"], "filter": {"host": [host_name]}},
+            authenticated=True,
+        )
+        return res if isinstance(res, list) else []
+
     def export_template(self, template_id: str, *, fmt: str = "yaml") -> str:
         """Pull an existing template from Zabbix via `configuration.export`."""
         tid = str(template_id or "").strip()

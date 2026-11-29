@@ -55,7 +55,7 @@ BLOCK_CATALOG: Dict[str, Any] = {
                 {
                     "id": "linux_mem_util",
                     "name": "Uso de Memória RAM (%)",
-                    "key_": "vm.memory.util",
+                    "key_": "vm.memory.size[pused]",
                     "type": "Zabbix agent",
                     "value_type": "float",
                     "interval": "1m",

@@ -28,7 +28,7 @@ WIZARD_ASSETS: Dict[str, Dict[str, Any]] = {
         "groups": ["Templates/Operating systems"],
         "modules": [
             {"id": "cpu", "label": "CPU sustentada & Load Average", "hint": "system.cpu.util + load avg5 com histerese", "recommended": True},
-            {"id": "memory", "label": "Memória RAM & Swap", "hint": "vm.memory.util, available e swap pfree", "recommended": True},
+            {"id": "memory", "label": "Memória RAM & Swap", "hint": "vm.memory.size[pused], available e swap pfree", "recommended": True},
             {"id": "disk_io", "label": "I/O de Disco sustentado + LLD", "hint": "iowait + vfs.dev.discovery (ignora loop/ram/dm)", "recommended": True},
             {"id": "filesystems_lld", "label": "Partições & Inodes (LLD)", "hint": "vfs.fs.discovery (pused + inodes, ignora tmpfs/overlay)", "recommended": True},
             {"id": "reboot", "label": "Queda inesperada / Kernel Panic / OOM", "hint": "system.uptime + syslog panic/OOM (manual_close)", "recommended": True},
@@ -212,16 +212,16 @@ def generate_wizard_template(spec: Dict[str, Any]) -> Dict[str, Any]:
                 tpl,
                 {
                     "items": [
-                        {"name": "Memory utilization", "key_": "vm.memory.util", "type": "Zabbix agent", "value_type": "float", "interval": "1m", "units": "%", "description": "Percentual de memória RAM utilizada"},
+                        {"name": "Memory utilization", "key_": "vm.memory.size[pused]", "type": "Zabbix agent", "value_type": "float", "interval": "1m", "units": "%", "description": "Percentual de memória RAM utilizada"},
                         {"name": "Available memory", "key_": "vm.memory.size[available]", "type": "Zabbix agent", "value_type": "unsigned", "interval": "1m", "units": "B", "description": "Memória disponível estimada"},
                         {"name": "Free swap space (%)", "key_": "system.swap.size[,pfree]", "type": "Zabbix agent", "value_type": "float", "interval": "5m", "units": "%", "description": "Percentual de swap livre"},
                     ],
                     "triggers": [
                         {
                             "name": "Memória sustentada acima de {$MEM.UTIL.CRIT}% por {$MEM.UTIL.DURATION}",
-                            "expression": "min(/TEMPLATE/vm.memory.util,{$MEM.UTIL.DURATION})>{$MEM.UTIL.CRIT}",
+                            "expression": "min(/TEMPLATE/vm.memory.size[pused],{$MEM.UTIL.DURATION})>{$MEM.UTIL.CRIT}",
                             "recovery_mode": "recovery_expression",
-                            "recovery_expression": "max(/TEMPLATE/vm.memory.util,10m)<{$MEM.UTIL.RECOVERY}",
+                            "recovery_expression": "max(/TEMPLATE/vm.memory.size[pused],10m)<{$MEM.UTIL.RECOVERY}",
                             "priority": "average",
                             "opdata": "Memória: {ITEM.LASTVALUE1}",
                         }

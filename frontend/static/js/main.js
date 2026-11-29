@@ -26,7 +26,7 @@ import {
   undoTemplate,
 } from "./state.js";
 import { initStage4Modals } from "./stage4_modals.js";
-import { initZabbixModal } from "./zabbix_modal.js";
+import { initZabbixModal, openZabbixModal } from "./zabbix_modal.js";
 
 let previewTimer = null;
 
@@ -795,6 +795,10 @@ function wireEvents() {
       downloadExport(btn.dataset.export);
     })
   );
+  document.getElementById("export-direct-zabbix-btn")?.addEventListener("click", () => {
+    exportMenu.classList.add("hidden");
+    openZabbixModal();
+  });
   document.getElementById("export-gitops-btn")?.addEventListener("click", async () => {
     exportMenu.classList.add("hidden");
     const tid = state.template.id;

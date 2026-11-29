@@ -81,7 +81,7 @@ BASE_TEMPLATES: List[Dict[str, Any]] = [
             _item("Load average (15m)", "system.cpu.load[all,avg15]", value_type="float", description="Carga média de 15 minutos"),
             _item("Memory total", "vm.memory.size[total]", units="B", description="Memória RAM total"),
             _item("Memory available", "vm.memory.size[available]", units="B", description="Memória RAM disponível"),
-            _item("Memory utilization", "vm.memory.util", value_type="float", units="%", description="Percentual de memória utilizada"),
+            _item("Memory utilization", "vm.memory.size[pused]", value_type="float", units="%", description="Percentual de memória utilizada"),
             _item("Swap usage", "system.swap.size[,used]", units="B", description="Swap utilizado"),
             _item("Free disk space on /", "vfs.fs.size[/,free]", units="B", interval="5m", description="Espaço livre na raiz /"),
             _item("Disk usage on /", "vfs.fs.size[/,pused]", value_type="float", units="%", interval="5m", description="Uso percentual do filesystem /"),
@@ -113,9 +113,9 @@ BASE_TEMPLATES: List[Dict[str, Any]] = [
             ),
             _trigger(
                 "Memória sustentada acima de {$MEM.UTIL.CRIT}% por {$MEM.UTIL.DURATION}",
-                "min(/TEMPLATE/vm.memory.util,{$MEM.UTIL.DURATION})>{$MEM.UTIL.CRIT}",
+                "min(/TEMPLATE/vm.memory.size[pused],{$MEM.UTIL.DURATION})>{$MEM.UTIL.CRIT}",
                 "average",
-                recovery_expression="max(/TEMPLATE/vm.memory.util,10m)<{$MEM.UTIL.RECOVERY}",
+                recovery_expression="max(/TEMPLATE/vm.memory.size[pused],10m)<{$MEM.UTIL.RECOVERY}",
                 opdata="Memória: {ITEM.LASTVALUE1}",
             ),
             _trigger(
@@ -240,7 +240,7 @@ BASE_TEMPLATES: List[Dict[str, Any]] = [
         "items": [
             _item("CPU utilization", "system.cpu.util", value_type="float", units="%", description="Uso total de CPU"),
             _item("Load average (1m)", "system.cpu.load[all,avg1]", value_type="float"),
-            _item("Memory utilization", "vm.memory.util", value_type="float", units="%"),
+            _item("Memory utilization", "vm.memory.size[pused]", value_type="float", units="%"),
             _item("Free disk space on /", "vfs.fs.size[/,free]", units="B", interval="5m"),
             _item("Disk usage on /", "vfs.fs.size[/,pused]", value_type="float", units="%", interval="5m"),
             _item("Network incoming on en0", "net.if.in[en0]", units="bps"),
@@ -251,7 +251,7 @@ BASE_TEMPLATES: List[Dict[str, Any]] = [
         ],
         "triggers": [
             _trigger("CPU sustentada acima de {$CPU.UTIL.CRIT}% por {$CPU.UTIL.DURATION}", "min(/TEMPLATE/system.cpu.util,{$CPU.UTIL.DURATION})>{$CPU.UTIL.CRIT}", "warning", recovery_expression="max(/TEMPLATE/system.cpu.util,10m)<{$CPU.UTIL.RECOVERY}"),
-            _trigger("Memória acima de {$MEM.UTIL.CRIT}%", "min(/TEMPLATE/vm.memory.util,15m)>{$MEM.UTIL.CRIT}", "average", recovery_expression="max(/TEMPLATE/vm.memory.util,10m)<{$MEM.UTIL.RECOVERY}"),
+            _trigger("Memória acima de {$MEM.UTIL.CRIT}%", "min(/TEMPLATE/vm.memory.size[pused],15m)>{$MEM.UTIL.CRIT}", "average", recovery_expression="max(/TEMPLATE/vm.memory.size[pused],10m)<{$MEM.UTIL.RECOVERY}"),
             _trigger("Disco / acima de {$DISK.UTIL.CRIT}%", "min(/TEMPLATE/vfs.fs.size[/,pused],15m)>{$DISK.UTIL.CRIT}", "high", recovery_expression="max(/TEMPLATE/vfs.fs.size[/,pused],15m)<{$DISK.UTIL.RECOVERY}"),
             _trigger("Host inacessível via ICMP", "max(/TEMPLATE/icmpping,3m)=0", "disaster"),
         ],
@@ -273,7 +273,7 @@ BASE_TEMPLATES: List[Dict[str, Any]] = [
         "items": [
             _item("CPU utilization", "system.cpu.util", value_type="float", units="%"),
             _item("Load average (1m)", "system.cpu.load[all,avg1]", value_type="float"),
-            _item("Memory utilization", "vm.memory.util", value_type="float", units="%"),
+            _item("Memory utilization", "vm.memory.size[pused]", value_type="float", units="%"),
             _item("Free disk space on /", "vfs.fs.size[/,free]", units="B", interval="5m"),
             _item("Disk usage on /", "vfs.fs.size[/,pused]", value_type="float", units="%", interval="5m"),
             _item("Network incoming on em0", "net.if.in[em0]", units="bps"),
@@ -284,7 +284,7 @@ BASE_TEMPLATES: List[Dict[str, Any]] = [
         ],
         "triggers": [
             _trigger("CPU sustentada acima de {$CPU.UTIL.CRIT}% por {$CPU.UTIL.DURATION}", "min(/TEMPLATE/system.cpu.util,{$CPU.UTIL.DURATION})>{$CPU.UTIL.CRIT}", "warning", recovery_expression="max(/TEMPLATE/system.cpu.util,10m)<{$CPU.UTIL.RECOVERY}"),
-            _trigger("Memória acima de {$MEM.UTIL.CRIT}%", "min(/TEMPLATE/vm.memory.util,15m)>{$MEM.UTIL.CRIT}", "average", recovery_expression="max(/TEMPLATE/vm.memory.util,10m)<{$MEM.UTIL.RECOVERY}"),
+            _trigger("Memória acima de {$MEM.UTIL.CRIT}%", "min(/TEMPLATE/vm.memory.size[pused],15m)>{$MEM.UTIL.CRIT}", "average", recovery_expression="max(/TEMPLATE/vm.memory.size[pused],10m)<{$MEM.UTIL.RECOVERY}"),
             _trigger("Disco / acima de {$DISK.UTIL.CRIT}%", "min(/TEMPLATE/vfs.fs.size[/,pused],15m)>{$DISK.UTIL.CRIT}", "high", recovery_expression="max(/TEMPLATE/vfs.fs.size[/,pused],15m)<{$DISK.UTIL.RECOVERY}"),
             _trigger("Host inacessível via ICMP", "max(/TEMPLATE/icmpping,3m)=0", "disaster"),
         ],

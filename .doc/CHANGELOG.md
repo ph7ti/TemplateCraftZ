@@ -1,5 +1,18 @@
 # Changelog — TemplateCraftZ
 
+## [Etapa 6.1] — 2026-11-29
+
+### Adicionado
+- **Exportação direta para o Zabbix** no menu `Exportar ▾` e no modal Zabbix com 3 modos controlados (`publish_mode`):
+  - **`create`:** cria novo template no Zabbix (retorna HTTP `409` se já existir).
+  - **`overwrite`:** sobrescreve template existente reconciliando automaticamente UUIDs de template, itens, triggers e regras LLD com o servidor Zabbix.
+  - **`versioned`:** cria nova versão (`v2`, `v3` ou sufixo customizado) com UUIDv4 novos sem alterar o template anterior.
+- Validação end-to-end em infraestrutura real: hosts Linux Proxmox (`pve01`, `pve03`) e Windows (`PRODESK` com Zabbix Agent 2 7.0.32) coletando métricas reais no Zabbix 7.0.32 + autenticação OIDC/PKCE e mapeamento de roles RBAC validados contra **Keycloak** real.
+- Suíte de testes ampliada para **73 testes passando**.
+
+### Corrigido
+- Corrigida chave nativa de percentual de memória Linux de `vm.memory.util` para `vm.memory.size[pused]` (validado em coleta real no `zabbix-agent2`) e aprimorado filtro LLD de filesystems Linux (`devpts|autofs|fuse.*`).
+
 ## [Etapa 6] — 2026-11-29
 
 ### Adicionado

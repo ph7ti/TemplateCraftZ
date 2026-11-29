@@ -26,6 +26,14 @@ export function initZabbixModal(cbs) {
   document.getElementById("zbx-dry-run-btn")?.addEventListener("click", runDryRun);
   document.getElementById("zbx-publish-btn")?.addEventListener("click", runPublish);
   document.getElementById("zbx-search-remote-btn")?.addEventListener("click", searchRemoteTemplates);
+  document.getElementById("zbx-publish-mode")?.addEventListener("change", (e) => {
+    document.getElementById("zbx-version-tag-wrap")?.classList.toggle("hidden", e.target.value !== "versioned");
+  });
+}
+
+export async function openZabbixModal() {
+  await loadEnvironments();
+  document.getElementById("zabbix-modal")?.classList.remove("hidden");
 }
 
 function closeZabbixModal() {
@@ -191,23 +199,27 @@ async function runPublish() {
     modalCallbacks.toast?.("Informe um Nome para o template antes de publicar", true);
     return;
   }
-  setResultBox("Validando com importcompare e publicando no Zabbix…", "info");
+  const publish_mode = document.getElementById("zbx-publish-mode")?.value || "create";
+  const version_tag = document.getElementById("zbx-version-tag")?.value.trim() || "";
+  setResultBox(`Validando com importcompare e exportando (${publish_mode}) para o Zabbix…`, "info");
   try {
     const res = await api("/zabbix/publish", {
       method: "POST",
       body: JSON.stringify({
         ...collectTargetPayload(),
         format: "yaml",
+        publish_mode,
+        version_tag,
         confirm: true,
         template: state.template,
       }),
     });
     setResultBox(
-      `<strong>Template publicado com sucesso no Zabbix ${escapeHtml(res.zabbix_version)}!</strong><br/>
-      A ação foi registrada no Audit Log do TemplateCraftZ.`,
+      `<strong>Template "${escapeHtml(res.published_name || state.template.name)}" exportado com sucesso para o Zabbix ${escapeHtml(res.zabbix_version)}!</strong><br/>
+      Modo: <strong>${escapeHtml(res.publish_mode)}</strong> · Ação registrada no Audit Log.`,
       "ok"
     );
-    modalCallbacks.toast?.("Template publicado no Zabbix!");
+    modalCallbacks.toast?.(`Template exportado para o Zabbix (${res.publish_mode})!`);
   } catch (err) {
     setResultBox(`<strong>Publicação recusada/erro:</strong><br/>${escapeHtml(err.message)}`, "err");
   }

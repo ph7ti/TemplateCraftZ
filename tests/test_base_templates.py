@@ -12,7 +12,7 @@ def test_linux_base_has_many_items():
     assert template is not None
     assert len(template["items"]) >= 15
     assert any(i["key_"] == "system.cpu.util" for i in template["items"])
-    assert any(i["key_"] == "vm.memory.util" for i in template["items"])
+    assert any(i["key_"] == "vm.memory.size[pused]" for i in template["items"])
 
 
 def test_windows_base_has_perf_counters_and_reboot_separation():

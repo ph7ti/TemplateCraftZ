@@ -113,3 +113,77 @@ zabbix_export:
     assert exported_file.exists()
     assert "zabbix_export:" in exported_file.read_text(encoding="utf-8")
     assert AuditLogEntry.objects.filter(action="template.export_gitops", target_id=tid).exists()
+
+
+@pytest.mark.django_db
+def test_stage6_direct_export_modes_create_overwrite_versioned(client, monkeypatch):
+    existing_hosts = {}
+
+    def fake_make_client(profile, token):
+        def transport(url, payload, headers):
+            m = payload["method"]
+            if m == "apiinfo.version":
+                return {"jsonrpc": "2.0", "result": "7.0.32", "id": payload["id"]}
+            if m == "template.get":
+                wanted = (payload["params"].get("filter") or {}).get("host") or []
+                matches = [v for k, v in existing_hosts.items() if k in wanted]
+                return {"jsonrpc": "2.0", "result": matches, "id": payload["id"]}
+            if m == "configuration.export":
+                tid = payload["params"]["options"]["templates"][0]
+                for entry in existing_hosts.values():
+                    if entry["templateid"] == tid:
+                        return {"jsonrpc": "2.0", "result": entry["yaml"], "id": payload["id"]}
+                return {"jsonrpc": "2.0", "result": "", "id": payload["id"]}
+            if m == "configuration.importcompare":
+                return {"jsonrpc": "2.0", "result": {"templates": {"added": []}}, "id": payload["id"]}
+            if m == "configuration.import":
+                import yaml as _yaml
+
+                doc = _yaml.safe_load(payload["params"]["source"])
+                t = doc["zabbix_export"]["templates"][0]
+                existing_hosts[t["template"]] = {
+                    "templateid": str(100 + len(existing_hosts)),
+                    "host": t["template"],
+                    "name": t["name"],
+                    "uuid": t["uuid"],
+                    "yaml": payload["params"]["source"],
+                }
+                return {"jsonrpc": "2.0", "result": True, "id": payload["id"]}
+            return {"jsonrpc": "2.0", "result": True, "id": payload["id"]}
+
+        return ZabbixApiClient(profile.base_url, token=token, verify_tls=False, transport=transport)
+
+    monkeypatch.setattr("studio.views._make_zabbix_client", fake_make_client)
+
+    tpl = {
+        "name": "Template Export Modes",
+        "version": "7.0",
+        "items": [{"name": "Ping", "key_": "icmpping", "type": "Simple check"}],
+        "triggers": [{"name": "Sem ping", "expression": "max(/TEMPLATE/icmpping,3m)=0", "priority": "high"}],
+    }
+    base = {"base_url": "http://192.168.0.233/zabbix", "token": "tok", "template": tpl, "confirm": True}
+
+    # 1. create -> 200
+    r1 = client.post("/api/v1/zabbix/publish", data=json.dumps({**base, "publish_mode": "create"}), content_type="application/json")
+    assert r1.status_code == 200
+    assert r1.json()["published_name"] == "Template Export Modes"
+
+    # 2. create duplicate -> 409 Conflict
+    r2 = client.post("/api/v1/zabbix/publish", data=json.dumps({**base, "publish_mode": "create"}), content_type="application/json")
+    assert r2.status_code == 409
+    assert r2.json()["code"] == "already_exists"
+
+    # 3. overwrite -> 200 (reconciles remote UUIDs)
+    r3 = client.post("/api/v1/zabbix/publish", data=json.dumps({**base, "publish_mode": "overwrite"}), content_type="application/json")
+    assert r3.status_code == 200
+    assert r3.json()["publish_mode"] == "overwrite"
+
+    # 4. versioned -> 200 creates `v2`, then second versioned creates `v3`
+    r4 = client.post("/api/v1/zabbix/publish", data=json.dumps({**base, "publish_mode": "versioned"}), content_type="application/json")
+    assert r4.status_code == 200
+    assert r4.json()["published_name"] == "Template Export Modes v2"
+
+    r5 = client.post("/api/v1/zabbix/publish", data=json.dumps({**base, "publish_mode": "versioned"}), content_type="application/json")
+    assert r5.status_code == 200
+    assert r5.json()["published_name"] == "Template Export Modes v3"
+

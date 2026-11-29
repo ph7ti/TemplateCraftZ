@@ -118,7 +118,7 @@ LLD_PRESETS: List[Dict[str, Any]] = [
             ],
         },
         "macros": [
-            {"macro": "{$VFS.FS.FSTYPE.NOT_MATCHES}", "value": "^(tmpfs|devtmpfs|overlay|squashfs|proc|sysfs|cgroup.*)$", "description": "Tipos de filesystem ignorados pelo LLD"},
+            {"macro": "{$VFS.FS.FSTYPE.NOT_MATCHES}", "value": "^(tmpfs|devtmpfs|devpts|overlay|squashfs|proc|sysfs|autofs|fuse.*|cgroup.*)$", "description": "Tipos de filesystem ignorados pelo LLD"},
             {"macro": "{$VFS.FS.PUSED.CRIT}", "value": "85", "description": "Limiar crítico de uso de partição (%)"},
             {"macro": "{$VFS.FS.PUSED.RECOVERY}", "value": "80", "description": "Limiar de recuperação de partição (%)"},
         ],

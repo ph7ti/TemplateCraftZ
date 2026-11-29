@@ -636,22 +636,105 @@ def zabbix_dry_run(request: HttpRequest) -> JsonResponse:
         return JsonResponse({"error": str(exc), "code": "zabbix_api_error", "rpc_code": exc.code}, status=502)
 
 
+def _sync_uuids_from_remote_template(ir: Dict[str, Any], client: ZabbixApiClient, remote_entry: Dict[str, Any]) -> Dict[str, Any]:
+    """Reconcile template, item, trigger and LLD UUIDs with an existing remote Zabbix template for clean overwrite."""
+    if remote_entry.get("uuid"):
+        remote_uuid = str(remote_entry["uuid"]).strip().lower()
+        ir["id"] = remote_uuid
+        ir["uuid"] = remote_uuid
+    try:
+        remote_yaml = client.export_template(remote_entry["templateid"], fmt="yaml")
+        remote_ir, _ = import_yaml(remote_yaml)
+    except (ZabbixApiError, TemplateBuilderError):
+        return ir
+
+    item_uuids = {i["key_"]: i["uuid"] for i in remote_ir.get("items", []) if i.get("uuid")}
+    trig_uuids = {t["name"]: t["uuid"] for t in remote_ir.get("triggers", []) if t.get("uuid")}
+    lld_by_key = {r["key_"]: r for r in remote_ir.get("discovery_rules", [])}
+
+    for item in ir.get("items", []):
+        if item["key_"] in item_uuids:
+            item["id"] = item["uuid"] = item_uuids[item["key_"]]
+    for trig in ir.get("triggers", []):
+        if trig["name"] in trig_uuids:
+            trig["id"] = trig["uuid"] = trig_uuids[trig["name"]]
+    for rule in ir.get("discovery_rules", []):
+        remote_rule = lld_by_key.get(rule["key_"])
+        if remote_rule:
+            if remote_rule.get("uuid"):
+                rule["id"] = rule["uuid"] = remote_rule["uuid"]
+            ip_map = {ip["key_"]: ip["uuid"] for ip in remote_rule.get("item_prototypes", []) if ip.get("uuid")}
+            tp_map = {tp["name"]: tp["uuid"] for tp in remote_rule.get("trigger_prototypes", []) if tp.get("uuid")}
+            for ip in rule.get("item_prototypes", []):
+                if ip["key_"] in ip_map:
+                    ip["id"] = ip["uuid"] = ip_map[ip["key_"]]
+            for tp in rule.get("trigger_prototypes", []):
+                if tp["name"] in tp_map:
+                    tp["id"] = tp["uuid"] = tp_map[tp["name"]]
+    return ir
+
+
+def _clone_ir_with_fresh_uuids(ir: Dict[str, Any], new_name: str) -> Dict[str, Any]:
+    """Produce a copy of canonical IR with fresh RFC-4122 UUIDv4s and a versioned name."""
+    from copy import deepcopy
+    from core.ir import zabbix_uuid
+
+    cloned = deepcopy(ir)
+    old_tech = cloned.get("template") or cloned["name"]
+    new_tpl_uuid = zabbix_uuid()
+    cloned["id"] = new_tpl_uuid
+    cloned["uuid"] = new_tpl_uuid
+    cloned["name"] = new_name
+    cloned["template"] = new_name
+
+    def _rewire(expr: str) -> str:
+        if not expr or not old_tech:
+            return expr
+        return expr.replace(f"/{old_tech}/", f"/{new_name}/")
+
+    for item in cloned.get("items", []):
+        u = zabbix_uuid()
+        item["id"] = item["uuid"] = u
+    for trig in cloned.get("triggers", []):
+        u = zabbix_uuid()
+        trig["id"] = trig["uuid"] = u
+        trig["expression"] = _rewire(trig.get("expression", ""))
+        trig["recovery_expression"] = _rewire(trig.get("recovery_expression", ""))
+    for rule in cloned.get("discovery_rules", []):
+        u = zabbix_uuid()
+        rule["id"] = rule["uuid"] = u
+        for ip in rule.get("item_prototypes", []):
+            iu = zabbix_uuid()
+            ip["id"] = ip["uuid"] = iu
+        for tp in rule.get("trigger_prototypes", []):
+            tu = zabbix_uuid()
+            tp["id"] = tp["uuid"] = tu
+            tp["expression"] = _rewire(tp.get("expression", ""))
+            tp["recovery_expression"] = _rewire(tp.get("recovery_expression", ""))
+
+    return normalize_template(cloned)
+
+
 @csrf_exempt
 @require_POST
 @require_role("editor")
 def zabbix_publish(request: HttpRequest) -> JsonResponse:
-    """Publish a validated template to a target Zabbix server obeying EnvironmentProfile guardrails."""
+    """Export/publish a template directly to Zabbix supporting modes: create | overwrite | versioned."""
     ctx = build_request_context(request)
     try:
         body = _parse_json_body(request)
         if not body.get("confirm"):
-            raise TemplateBuilderError("Confirmação explícita (confirm=true) é obrigatória para publicar no Zabbix", field="confirm")
+            raise TemplateBuilderError("Confirmação explícita (confirm=true) é obrigatória para exportar ao Zabbix", field="confirm")
         raw_tpl = body.get("template")
         if not isinstance(raw_tpl, dict):
             raise TemplateBuilderError("Campo 'template' é obrigatório", field="template")
         fmt = str(body.get("format") or "yaml").strip().lower()
         if fmt not in {"yaml", "xml"}:
             raise TemplateBuilderError("Formato inválido. Use yaml ou xml", field="format")
+
+        publish_mode = str(body.get("publish_mode") or "overwrite").strip().lower()
+        if publish_mode not in {"create", "overwrite", "versioned"}:
+            raise TemplateBuilderError("publish_mode inválido. Use create, overwrite ou versioned", field="publish_mode")
 
         profile, token = _resolve_zabbix_target(body)
         if not profile.can_import(ctx.actor):
@@ -666,6 +749,38 @@ def zabbix_publish(request: HttpRequest) -> JsonResponse:
         client = _make_zabbix_client(profile, token)
         export_ver = client.target_export_version()
         ir = normalize_template(raw_tpl)
+
+        # Handle create / overwrite / versioned modes
+        published_name = ir["template"]
+        if publish_mode == "create":
+            existing = client.find_templates_by_host(ir["template"])
+            if existing:
+                return JsonResponse(
+                    {
+                        "error": f"Já existe um template '{ir['template']}' no Zabbix (ID {existing[0]['templateid']}). Escolha 'Sobrescrever' ou 'Versionar'.",
+                        "code": "already_exists",
+                        "existing_templateid": existing[0]["templateid"],
+                    },
+                    status=409,
+                )
+        elif publish_mode == "overwrite":
+            existing = client.find_templates_by_host(ir["template"])
+            if existing:
+                ir = _sync_uuids_from_remote_template(ir, client, existing[0])
+        elif publish_mode == "versioned":
+            base_name = re.sub(r"\s+v\d+$", "", ir["template"]).strip()
+            custom_tag = str(body.get("version_tag") or "").strip()
+            if custom_tag:
+                candidate = f"{base_name} {custom_tag}"
+            else:
+                ver_num = 2
+                candidate = f"{base_name} v{ver_num}"
+                while client.find_templates_by_host(candidate):
+                    ver_num += 1
+                    candidate = f"{base_name} v{ver_num}"
+            ir = _clone_ir_with_fresh_uuids(ir, candidate)
+            published_name = candidate
+
         source = export_yaml(ir, target_version=export_ver) if fmt == "yaml" else export_xml(ir, target_version=export_ver)
 
         # Always run importcompare first if required by policy (audit + fail-fast)
@@ -686,12 +801,16 @@ def zabbix_publish(request: HttpRequest) -> JsonResponse:
                 metadata={
                     "profile": profile.name,
                     "kind": profile.kind,
+                    "publish_mode": publish_mode,
+                    "published_name": published_name,
                     "zabbix_version": res["zabbix_version"],
                     "dry_run_checked": profile.require_dry_run,
                 },
             )
         )
         res["dry_run_diff"] = dry_diff
+        res["publish_mode"] = publish_mode
+        res["published_name"] = published_name
         return JsonResponse(res)
     except TemplateBuilderError as exc:
         return _error_response(exc)
