@@ -32,7 +32,8 @@ from core.context import AuditEvent, EnvironmentProfile
 from core.integrations import ZabbixApiClient, ZabbixApiError, normalize_zabbix_rpc_url, resolve_zabbix_token
 from core.integrations.secrets import has_env_secret
 from core.ir import SUPPORTED_VERSIONS, TemplateBuilderError, normalize_template
-from core.linter import apply_quick_fix, lint_template
+from core.linter import apply_all_anti_fatigue_fixes, apply_quick_fix, lint_template
+from core.promotion import PROMOTION_POLICIES, evaluate_promotion_gate
 from core.simulator import list_simulation_scenarios, simulate_trigger
 from core.trigger_builder import compile_guided_trigger, infer_guided_meta
 from .auth_context import build_request_context
@@ -118,9 +119,77 @@ def get_recipe_detail(request: HttpRequest, recipe_id: str) -> JsonResponse:
 @require_http_methods(["GET", "POST"])
 def templates_collection(request: HttpRequest) -> JsonResponse:
     if request.method == "GET":
-        return require_role("viewer")(lambda req: JsonResponse({"templates": repo.list()}))(request)
+        def _list_handler(req: HttpRequest) -> JsonResponse:
+            q = (req.GET.get("q") or "").strip()
+            category = (req.GET.get("category") or "").strip().lower()
+            tag = (req.GET.get("tag") or "").strip()
+            favorite = str(req.GET.get("favorite") or "").strip().lower() in {"1", "true", "yes"}
+            status = (req.GET.get("status") or "").strip().lower()
+            items = repo.list(q=q, category=category, tag=tag, favorite=favorite, status=status)
+            if str(req.GET.get("include_score") or "").strip().lower() in {"1", "true", "yes"}:
+                for t in items:
+                    lrep = lint_template(t)
+                    t["lint_score"] = lrep["score"]
+                    t["lint_errors"] = lrep["counts"]["error"]
+            return JsonResponse({"templates": items})
+
+        return require_role("viewer")(_list_handler)(request)
 
     return _create_template_handler(request)
+
+
+@csrf_exempt
+@require_http_methods(["POST"])
+@require_role("editor")
+def template_clone(request: HttpRequest, template_id: str) -> JsonResponse:
+    ctx = build_request_context(request)
+    try:
+        body = _parse_json_body(request)
+        new_name = str(body.get("name") or "").strip()
+        cloned = repo.clone(template_id, new_name=new_name, ctx=ctx)
+        audit.record(
+            AuditEvent(
+                action="template.clone",
+                target_type="template",
+                target_id=cloned["id"],
+                actor_username=ctx.actor.username,
+                actor_source=ctx.actor.auth_source,
+                request_id=ctx.request_id,
+                metadata={"source_id": template_id, "name": cloned["name"]},
+            )
+        )
+        return JsonResponse({"template": cloned}, status=201)
+    except TemplateBuilderError as exc:
+        return _error_response(exc)
+
+
+@csrf_exempt
+@require_http_methods(["PATCH", "POST"])
+@require_role("editor")
+def template_catalog_meta(request: HttpRequest, template_id: str) -> JsonResponse:
+    ctx = build_request_context(request)
+    try:
+        body = _parse_json_body(request)
+        updated = repo.update_catalog_meta(template_id, body, ctx=ctx)
+        audit.record(
+            AuditEvent(
+                action="template.catalog_meta",
+                target_type="template",
+                target_id=template_id,
+                actor_username=ctx.actor.username,
+                actor_source=ctx.actor.auth_source,
+                request_id=ctx.request_id,
+                metadata={
+                    "category": updated.get("category"),
+                    "tags": updated.get("tags"),
+                    "is_favorite": updated.get("is_favorite"),
+                    "approval_status": updated.get("approval_status"),
+                },
+            )
+        )
+        return JsonResponse({"template": updated})
+    except TemplateBuilderError as exc:
+        return _error_response(exc)
 
 
 @require_role("editor")
@@ -404,6 +473,19 @@ def lint_quick_fix(request: HttpRequest) -> JsonResponse:
         return _error_response(exc)
 
 
+@csrf_exempt
+@require_POST
+def lint_harden_all(request: HttpRequest) -> JsonResponse:
+    """Apply all safe anti-fatigue fixes across every trigger of the template in 1 click."""
+    try:
+        body = _parse_json_body(request)
+        tpl = body.get("template") if isinstance(body.get("template"), dict) else body
+        result = apply_all_anti_fatigue_fixes(tpl)
+        return JsonResponse(result)
+    except TemplateBuilderError as exc:
+        return _error_response(exc)
+
+
 @require_GET
 def docs_catalog_view(request: HttpRequest) -> JsonResponse:
     version = (request.GET.get("version") or "7.0").strip()
@@ -511,7 +593,7 @@ def _serialize_env_profile(obj: ZabbixEnvironmentProfile) -> Dict[str, Any]:
 
 def _resolve_zabbix_target(body: Dict[str, Any]) -> tuple[EnvironmentProfile, str]:
     """Resolve either a saved ZabbixEnvironmentProfile or an ad-hoc lab URL + session token."""
-    profile_id = body.get("profile_id")
+    profile_id = body.get("profile_id") or body.get("environment_id")
     session_token = str(body.get("token") or "").strip()
 
     if profile_id:
@@ -755,6 +837,57 @@ def _clone_ir_with_fresh_uuids(ir: Dict[str, Any], new_name: str) -> Dict[str, A
 
 @csrf_exempt
 @require_POST
+@require_role("viewer")
+def zabbix_promote_check(request: HttpRequest) -> JsonResponse:
+    """Evaluate environment promotion Quality Gate (lab/homolog/prod) + optional live dry-run."""
+    ctx = build_request_context(request)
+    try:
+        body = _parse_json_body(request)
+        raw_tpl = body.get("template")
+        if not isinstance(raw_tpl, dict):
+            raise TemplateBuilderError("Campo 'template' é obrigatório", field="template")
+
+        target_kind = str(body.get("target_kind") or "homolog").strip().lower()
+        change_note = str(body.get("change_note") or "").strip()
+        dry_run_ok = body.get("dry_run_ok")
+        dry_run_detail: Dict[str, Any] = {}
+
+        if body.get("profile_id") or body.get("environment_id") or body.get("base_url"):
+            profile, token = _resolve_zabbix_target(body)
+            target_kind = profile.kind
+            if body.get("run_dry_run") and token:
+                client = _make_zabbix_client(profile, token)
+                export_ver = client.target_export_version()
+                ir = normalize_template(raw_tpl)
+                source = export_yaml(ir, target_version=export_ver)
+                dry_diff = client.dry_run_import(source, fmt="yaml")
+                dry_run_ok = True
+                dry_run_detail = {
+                    "server_version": client.get_version(),
+                    "export_version": export_ver,
+                    "diff": dry_diff,
+                }
+
+        gate = evaluate_promotion_gate(
+            raw_tpl,
+            target_kind=target_kind,
+            dry_run_ok=dry_run_ok if isinstance(dry_run_ok, bool) else None,
+            change_note=change_note,
+            actor_roles=list(ctx.actor.roles),
+            auth_enforced=(getattr(settings, "AUTH_MODE", "dev_anonymous") == "enforced"),
+        )
+        gate["policies"] = list(PROMOTION_POLICIES.values())
+        if dry_run_detail:
+            gate["dry_run"] = dry_run_detail
+        return JsonResponse(gate)
+    except TemplateBuilderError as exc:
+        return _error_response(exc)
+    except ZabbixApiError as exc:
+        return JsonResponse({"error": str(exc), "zabbix_code": exc.code, "zabbix_data": exc.data}, status=502)
+
+
+@csrf_exempt
+@require_POST
 @require_role("editor")
 def zabbix_publish(request: HttpRequest) -> JsonResponse:
     """Export/publish a template directly to Zabbix supporting modes: create | overwrite | versioned."""
@@ -783,6 +916,26 @@ def zabbix_publish(request: HttpRequest) -> JsonResponse:
                 },
                 status=403,
             )
+
+        change_note = str(body.get("change_note") or "").strip()
+        if body.get("enforce_quality_gate"):
+            gate = evaluate_promotion_gate(
+                raw_tpl,
+                target_kind=profile.kind,
+                dry_run_ok=bool(body.get("dry_run_ok", True)),
+                change_note=change_note,
+                actor_roles=list(ctx.actor.roles),
+                auth_enforced=(getattr(settings, "AUTH_MODE", "dev_anonymous") == "enforced"),
+            )
+            if not gate["allowed"]:
+                return JsonResponse(
+                    {
+                        "error": f"Promoção para {profile.kind} bloqueada pelo Quality Gate ({gate['blocking_count']} pendência(s)).",
+                        "code": "quality_gate_failed",
+                        "gate": gate,
+                    },
+                    status=422,
+                )
 
         client = _make_zabbix_client(profile, token)
         export_ver = client.target_export_version()

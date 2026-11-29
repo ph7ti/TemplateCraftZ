@@ -26,6 +26,7 @@ import {
   undoTemplate,
 } from "./state.js";
 import { initStage4Modals } from "./stage4_modals.js";
+import { initStage8Modals, runHardenAllFromUi } from "./stage8_modals.js";
 import { initSimulatorModal, openSimulatorModal } from "./simulator_modal.js";
 import { initZabbixModal, openZabbixModal } from "./zabbix_modal.js";
 
@@ -639,7 +640,8 @@ function renderSaved() {
   for (const tpl of state.saved) {
     const item = document.createElement("div");
     item.className = "saved-item" + (tpl.id === state.template.id ? " active" : "");
-    item.textContent = `${tpl.name || "(sem nome)"} · v${tpl.version || "7.0"}`;
+    const star = tpl.is_favorite ? "★ " : "";
+    item.textContent = `${star}${tpl.name || "(sem nome)"} · v${tpl.version || "7.0"}`;
     item.addEventListener("click", async () => {
       try {
         const data = await api(`/templates/${tpl.id}`);
@@ -762,6 +764,7 @@ function wireEvents() {
   });
   document.getElementById("save-template").addEventListener("click", saveTemplate);
   document.getElementById("lint-template-btn").addEventListener("click", runLint);
+  document.getElementById("harden-all-btn")?.addEventListener("click", runHardenAllFromUi);
   document.getElementById("close-lint").addEventListener("click", () => document.getElementById("lint-panel").classList.add("hidden"));
 
   // Docs drawer
@@ -860,6 +863,15 @@ async function boot() {
     },
   });
   initSimulatorModal({ toast });
+  initStage8Modals({
+    toast,
+    syncMeta: readMetaInputs,
+    onReloadSaved: loadSaved,
+    onLoadTemplate: (tpl, opts = {}) => {
+      setTemplate(tpl, { autoLayout: opts.autoLayout ?? true, resetHistory: opts.resetHistory ?? true });
+      if (opts.lint) renderLintReport(opts.lint);
+    },
+  });
   wireEvents();
   await loadAuthSession();
   await loadCatalogs();

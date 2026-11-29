@@ -41,6 +41,7 @@
       <button id="undo-btn" type="button" class="btn icon-btn" title="Desfazer (Ctrl+Z)" disabled>↶</button>
       <button id="redo-btn" type="button" class="btn icon-btn" title="Refazer (Ctrl+Y)" disabled>↷</button>
       <button id="wizard-btn" class="btn accent-btn">Assistente</button>
+      <button id="catalog-btn" class="btn">Catálogo</button>
       <button id="new-template" class="btn ghost">Novo</button>
       <button id="import-template-btn" class="btn">Importar</button>
       <button id="lint-template-btn" class="btn">Auditar <span id="lint-badge" class="badge hidden"></span></button>
@@ -48,6 +49,7 @@
       <button id="revisions-btn" class="btn">Revisões</button>
       <button id="diff-versions-btn" class="btn">Diff 6↔7</button>
       <button id="zabbix-lab-btn" class="btn">Zabbix Dry-Run</button>
+      <button id="promote-btn" class="btn">Promover</button>
       <button id="docs-btn" class="btn">Doc ?</button>
       <button id="save-template" class="btn primary">Salvar</button>
       <div class="menu-wrap">
@@ -145,7 +147,10 @@
       <div id="lint-panel" class="card lint-panel hidden">
         <div class="panel-header">
           <strong>Auditor Anti-Fadiga &amp; Quick Fixes</strong>
-          <button id="close-lint" class="btn ghost sm">Fechar</button>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <button id="harden-all-btn" type="button" class="btn accent-btn sm" title="Aplica todas as proteções anti-fadiga seguras em 1 clique">⚡ Aplicar Pacote Anti-Fadiga em Tudo</button>
+            <button id="close-lint" class="btn ghost sm">Fechar</button>
+          </div>
         </div>
         <div id="lint-results"></div>
       </div>
@@ -154,6 +159,11 @@
       <div id="mode-block-view" class="card mode-panel">
         <div class="block-toolbar">
           <div id="block-resource-bar" class="resource-bar"></div>
+          <div class="block-search-wrap">
+            <input id="block-search" type="search" placeholder="Buscar bloco no canvas…" aria-label="Buscar bloco no canvas" />
+            <span id="block-search-count" class="muted small"></span>
+            <button type="button" id="block-search-next" class="btn ghost sm hidden" title="Próximo resultado (Enter)">↓</button>
+          </div>
           <div class="zoom-controls">
             <button type="button" id="block-auto-layout" class="btn sm">Auto-organizar</button>
             <button type="button" id="block-fit-view" class="btn sm" title="Enquadrar todos os blocos">Enquadrar</button>
@@ -166,12 +176,16 @@
         <div id="block-stage" class="block-stage">
           <div id="block-empty" class="canvas-empty">
             <p><strong>Modo Bloco (Estilo Node-RED / n8n)</strong></p>
-            <p class="muted">Adicione um Recurso acima (ex.: Servidor Linux, Windows, API HTTP, SNMP), conecte métricas e arraste fios das portas de saída para as portas de entrada.</p>
+            <p class="muted">Adicione um Recurso acima (ex.: Servidor Linux, Windows, API HTTP, SNMP), conecte métricas e arraste fios das portas de saída para as portas de entrada — ou <strong>solte um fio no vazio</strong> para criar blocos conectados na hora.</p>
             <p class="muted small">Ou carregue um Template Base / Receita à esquerda para ver o fluxo montado automaticamente.</p>
           </div>
           <div id="block-viewport" class="block-viewport">
             <svg id="block-svg" class="block-svg" width="3200" height="2400"></svg>
             <div id="block-nodes" class="block-nodes"></div>
+          </div>
+          <div id="block-drop-menu" class="drop-wire-menu hidden" role="menu"></div>
+          <div id="block-minimap" class="block-minimap hidden" title="Minimapa — clique ou arraste para navegar">
+            <svg id="block-minimap-svg" width="176" height="112" viewBox="0 0 176 112"></svg>
           </div>
         </div>
         <div class="block-legend">
@@ -499,6 +513,93 @@
       </div>
 
       <div id="sim-output" style="margin-top:12px;"></div>
+    </div>
+  </div>
+
+  <!-- Modal Catálogo Compartilhado da Equipe -->
+  <div id="catalog-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card wide">
+      <div class="panel-header">
+        <strong>Catálogo Compartilhado da Equipe</strong>
+        <button id="close-catalog-modal" class="btn ghost sm">Fechar</button>
+      </div>
+      <p class="muted">Busque, filtre por categoria/tags/favoritos e clone templates já homologados em 1 clique (com novos UUIDs).</p>
+      <div class="cat-filters">
+        <input id="cat-search" type="search" placeholder="Buscar por nome, descrição ou tag…" />
+        <select id="cat-category">
+          <option value="">Todas categorias</option>
+          <option value="linux">Linux / Unix</option>
+          <option value="windows">Windows</option>
+          <option value="network">Rede / SNMP</option>
+          <option value="web">Web / API</option>
+          <option value="database">Banco de Dados</option>
+          <option value="custom">Custom</option>
+        </select>
+        <select id="cat-status">
+          <option value="">Todos status</option>
+          <option value="approved">Homologado</option>
+          <option value="validated">Validado (Lab)</option>
+          <option value="draft">Rascunho</option>
+        </select>
+        <label class="inline-check" style="white-space:nowrap;">
+          <input id="cat-fav-only" type="checkbox" /> ★ Favoritos
+        </label>
+      </div>
+      <div id="catalog-list" class="cat-list"></div>
+    </div>
+  </div>
+
+  <!-- Modal Fluxo de Promoção (Lab -> Homologação -> Produção) -->
+  <div id="promote-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card wide">
+      <div class="panel-header">
+        <strong>Promoção entre Ambientes (Lab → Homologação → Produção)</strong>
+        <button id="close-promote-modal" class="btn ghost sm">Fechar</button>
+      </div>
+      <p class="muted">Quality Gate automático: bloqueia promoções com erros críticos ou nota anti-fadiga abaixo do piso de cada ambiente.</p>
+
+      <div class="promo-stages">
+        <button type="button" class="promo-stage-btn" data-promo-stage="lab">1. Lab (0 erros)</button>
+        <span class="muted">→</span>
+        <button type="button" class="promo-stage-btn active" data-promo-stage="homolog">2. Homologação (Score ≥ 75 + Dry-Run)</button>
+        <span class="muted">→</span>
+        <button type="button" class="promo-stage-btn" data-promo-stage="prod">3. Produção (Score ≥ 85 + Dry-Run + Ticket)</button>
+      </div>
+
+      <div class="field-row" style="margin-top:10px;">
+        <label>Servidor Zabbix de destino
+          <select id="promo-profile-select"></select>
+        </label>
+        <label>Modo de gravação
+          <select id="promo-publish-mode">
+            <option value="versioned">Versionar (recomendado em Produção)</option>
+            <option value="overwrite">Sobrescrever existente</option>
+            <option value="create">Criar novo</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="field-row">
+        <label>API Token (opcional se o perfil já usa variável de ambiente)
+          <input id="promo-token" type="password" placeholder="Em memória apenas nesta sessão" autocomplete="off" />
+        </label>
+        <div style="display:flex;align-items:flex-end;">
+          <button type="button" id="promo-dryrun-btn" class="btn">Executar Dry-Run (importcompare)</button>
+        </div>
+      </div>
+
+      <label id="promo-note-wrap" class="hidden" style="margin-top:6px;">Justificativa / Ticket de Mudança (obrigatório em Produção)
+        <input id="promo-change-note" type="text" placeholder="Ex.: RFC-2026-042 — Template Linux anti-fadiga homologado em Lab" />
+      </label>
+
+      <div id="promo-gate-box" style="margin-top:10px;"></div>
+
+      <div class="form-actions" style="justify-content:space-between;align-items:center;margin-top:12px;">
+        <label class="inline-check">
+          <input id="promo-confirm" type="checkbox" /> Confirmo a promoção deste template para o servidor selecionado
+        </label>
+        <button type="button" id="promo-execute-btn" class="btn primary" disabled>Promover para o Zabbix</button>
+      </div>
     </div>
   </div>
 

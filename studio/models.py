@@ -8,6 +8,20 @@ from django.db import models
 class ZabbixTemplate(models.Model):
     """Canonical template persisted in SQLite (lab) or PostgreSQL (staging/prod)."""
 
+    CATEGORY_CHOICES = [
+        ("linux", "Linux / Unix"),
+        ("windows", "Windows Server"),
+        ("network", "Rede / SNMP / UPS"),
+        ("web", "Web / API / SaaS"),
+        ("database", "Banco de Dados"),
+        ("custom", "Customizado / Outros"),
+    ]
+    STATUS_CHOICES = [
+        ("draft", "Rascunho"),
+        ("validated", "Validado (Lab)"),
+        ("approved", "Homologado (Equipe)"),
+    ]
+
     id = models.CharField(max_length=32, primary_key=True)
     name = models.CharField(max_length=255)
     technical_name = models.CharField(max_length=255, db_index=True)
@@ -15,6 +29,10 @@ class ZabbixTemplate(models.Model):
     target_version = models.CharField(max_length=10, default="7.0")
     schema_version = models.PositiveIntegerField(default=1)
     revision = models.PositiveIntegerField(default=1)
+    category = models.CharField(max_length=32, choices=CATEGORY_CHOICES, default="custom", db_index=True)
+    tags = models.JSONField(default=list, blank=True)
+    is_favorite = models.BooleanField(default=False, db_index=True)
+    approval_status = models.CharField(max_length=24, choices=STATUS_CHOICES, default="draft", db_index=True)
     payload = models.JSONField(default=dict)
     created_by = models.CharField(max_length=150, default="local-dev")
     updated_by = models.CharField(max_length=150, default="local-dev")

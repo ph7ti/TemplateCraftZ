@@ -95,9 +95,23 @@ Antes mesmo de levar o template para o Zabbix, clique em **`Simular Fadiga`** na
 3. O painel compara automaticamente **sua trigger vs. uma trigger ingênua `last()`**, mostrando o percentual de redução de ruído.
 4. Você pode alterar temporariamente valores de macros `{$...}` dentro do modal para calibrar limiares/durações sem modificar o template antes de ter certeza.
 
+### 3.8 Pacote Anti-Fadiga em 1 Clique (Templates importados / legados)
+Ao puxar um template antigo do Zabbix ou importar um YAML/XML de terceiros, abra **`Auditar`** e clique em **`⚡ Aplicar Pacote Anti-Fadiga em Tudo`**: o TemplateCraftZ converte triggers instantâneas `last()` em janelas sustentadas, gera histerese de recuperação, extrai limiares para macros `{$...}` e adiciona `opdata` automaticamente.
+
+### 3.9 Catálogo Compartilhado da Equipe
+Clique em **`Catálogo`** na barra superior para buscar templates por nome, categoria (`Linux`, `Windows`, `Rede/SNMP`, `Web/API`, `Banco de Dados`), tags, favoritos (`★`) ou status (`Rascunho`, `Validado`, `Homologado`), e usar **`Clonar (1 clique)`** para começar a partir de um padrão homologado pelo time com novos UUIDs.
+
+### 3.10 Promoção Segura (`Lab → Homologação → Produção`)
+Clique em **`Promover`** na barra superior para passar pelo Quality Gate automático antes de publicar:
+- **Lab:** exige `0` erros estruturais.
+- **Homologação:** exige `0` erros + nota Anti-Fadiga `≥ 75` + Dry-Run `importcompare` aprovado.
+- **Produção:** exige `0` erros + nota Anti-Fadiga `≥ 85` + Dry-Run `importcompare` + justificativa/ticket de mudança + papel `publisher`/`admin` (em modo `enforced`).
+
 ---
 
 ## 4. Atalhos e Recursos Úteis
+
+- **Modo Bloco para templates grandes:** use o campo **`Buscar bloco no canvas…`** (`Enter` salta para o próximo), navegue clicando/arrastando o **Minimapa** no canto inferior direito, ou **solte um fio no vazio** para criar e conectar um bloco imediatamente no ponto do cursor.
 
 - **Desfazer / Refazer:** `Ctrl+Z` / `Ctrl+Y` (ou `Ctrl+Shift+Z`) e botões `↶` / `↷` na topbar.
 - **Duplicar bloco:** selecione qualquer Item, Trigger, Macro ou Regra LLD e clique em **`Duplicar`** no Inspetor.

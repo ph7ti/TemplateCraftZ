@@ -263,3 +263,71 @@ def apply_quick_fix(template: Dict[str, Any], *, fix_code: str, entity_id: str, 
         raise TemplateBuilderError(f"Quick Fix desconhecido: {fix_code}", field="code")
 
     return normalize_template(ir)
+
+
+def apply_all_anti_fatigue_fixes(template: Dict[str, Any]) -> Dict[str, Any]:
+    """Apply all safe anti-fatigue quick fixes across every trigger in 1 click.
+
+    Ideal when importing noisy third-party or legacy Zabbix templates. Runs up to
+    3 passes (e.g. `last()` -> sustained `min()` -> hysteresis + macro extraction)
+    plus fills operational data (`opdata`) on high/average triggers.
+    """
+    ir = deepcopy(normalize_template(template))
+    before = lint_template(ir)
+    applied: List[Dict[str, str]] = []
+    seen_ops: set[tuple[str, str, str]] = set()
+
+    for _ in range(3):
+        report = lint_template(ir)
+        progressed = False
+        for finding in report["findings"]:
+            qf = finding.get("quick_fix")
+            fix_code = str(qf.get("code") or qf.get("fix_code") or "").strip() if isinstance(qf, dict) else ""
+            entity_id = str(qf.get("entity_id") or "").strip() if isinstance(qf, dict) else ""
+            if not fix_code or not entity_id:
+                continue
+            op_key = (fix_code, entity_id, str(qf.get("param") or ""))
+            if op_key in seen_ops:
+                continue
+            try:
+                ir = apply_quick_fix(
+                    ir,
+                    fix_code=fix_code,
+                    entity_id=entity_id,
+                    param=str(qf.get("param") or ""),
+                )
+                seen_ops.add(op_key)
+                applied.append({
+                    "fix_code": fix_code,
+                    "entity_id": entity_id,
+                    "label": qf.get("label") or finding.get("message", ""),
+                    "finding": finding.get("message", ""),
+                })
+                progressed = True
+            except TemplateBuilderError:
+                continue
+        if not progressed:
+            break
+
+    for trig in ir["triggers"]:
+        prio = str(trig.get("priority") or "").lower()
+        if prio in {"average", "high", "disaster"} and not str(trig.get("opdata") or "").strip():
+            expr = str(trig.get("expression") or "")
+            if "nodata(" not in expr:
+                trig["opdata"] = "Atual: {ITEM.LASTVALUE1}"
+                applied.append({
+                    "fix_code": "add_opdata",
+                    "entity_id": trig["id"],
+                    "label": f"Adicionado opdata em '{trig['name']}'",
+                    "finding": "Trigger sem dados operacionais (opdata)",
+                })
+
+    ir = normalize_template(ir)
+    after = lint_template(ir)
+    return {
+        "template": ir,
+        "before": before,
+        "after": after,
+        "applied_fixes": applied,
+        "applied_count": len(applied),
+    }

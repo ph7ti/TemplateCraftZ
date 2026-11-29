@@ -1,5 +1,17 @@
 # Changelog — TemplateCraftZ
 
+## [Etapa 8 — Beta Completo] — 2026-11-29
+
+### Adicionado
+- **Pacote Anti-Fadiga em 1 Clique** (`core/linter.py`, `POST /api/v1/lint/harden-all`, botão no painel do Auditor e na tela de Promoção): aplica em lote todas as correções seguras (conversão de `last()` para janela sustentada, histerese, extração de macros `{$...}` e `opdata`) — ideal para templates importados de terceiros ou puxados direto do Zabbix.
+- **Modo Bloco para Templates Grandes (40+ itens)** (`frontend/static/js/block_editor.js`):
+  - **Soltar fio no vazio (estilo n8n):** abre menu rápido no cursor para criar e conectar alertas sustentados, `nodata`, itens dependentes ou métricas compatíveis do recurso.
+  - **Busca rápida no canvas (`#block-search`):** destaca correspondências, atenua demais blocos e centraliza no resultado (`Enter` / `↓`).
+  - **Minimapa interativo (`#block-minimap`):** visão panorâmica do grafo clicável e arrastável.
+- **Catálogo Compartilhado da Equipe** (migração `0002`, `GET /api/v1/templates?q=&category=&tag=&favorite=1&status=`, `PATCH /api/v1/templates/<id>/catalog-meta`, `POST /api/v1/templates/<id>/clone`, botão **`Catálogo`** na topbar): busca, categorias, tags, favoritos (`★`), status de homologação (`draft`/`validated`/`approved`) e **clonagem em 1 clique** com novos UUIDv4.
+- **Fluxo de Promoção `Lab → Homologação → Produção`** (`core/promotion.py`, `POST /api/v1/zabbix/promote-check`, botão **`Promover`** na topbar): Quality Gate automático bloqueando promoções sem `0` erros, nota mínima (`75` Homolog / `85` Prod), Dry-Run `importcompare`, justificativa/ticket em Produção e papel `publisher`/`admin`.
+- Suíte de testes ampliada para **86 testes passando** (`tests/test_stage8_beta_usability_catalog_promotion.py`).
+
 ## [Etapa 7 — Beta Readiness] — 2026-11-29
 
 ### Adicionado
