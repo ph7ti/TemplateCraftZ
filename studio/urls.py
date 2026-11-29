@@ -1,0 +1,47 @@
+"""URL routes for TemplateCraftZ (versioned /api/v1/ + /api/ aliases + frontend)."""
+
+from django.urls import path
+
+from . import views
+
+
+def _api_patterns(prefix: str):
+    return [
+        path(f"{prefix}health", views.health),
+        path(f"{prefix}base-templates", views.list_base_templates),
+        path(f"{prefix}base-templates/<str:template_id>", views.get_base_template_detail),
+        path(f"{prefix}recipes", views.list_recipes),
+        path(f"{prefix}recipes/<str:recipe_id>", views.get_recipe_detail),
+        path(f"{prefix}examples", views.list_recipes),
+        path(f"{prefix}examples/<str:recipe_id>", views.get_recipe_detail),
+        path(f"{prefix}templates", views.templates_collection),
+        path(f"{prefix}templates/<str:template_id>", views.template_detail),
+        path(f"{prefix}templates/<str:template_id>/revisions", views.template_revisions),
+        path(f"{prefix}templates/<str:template_id>/revisions/<int:revision_number>", views.template_revision_detail),
+        path(f"{prefix}templates/<str:template_id>/revisions/<int:revision_number>/restore", views.template_revision_restore),
+        path(f"{prefix}templates/<str:template_id>/export", views.export_saved_template),
+        path(f"{prefix}export", views.export_current),
+        path(f"{prefix}export/diff", views.export_version_diff),
+        path(f"{prefix}wizard/generate", views.wizard_generate_view),
+        path(f"{prefix}import", views.import_template),
+        path(f"{prefix}lint", views.lint_current),
+        path(f"{prefix}lint/quick-fix", views.lint_quick_fix),
+        path(f"{prefix}docs", views.docs_catalog_view),
+        path(f"{prefix}blocks/catalog", views.block_catalog_view),
+        path(f"{prefix}triggers/compile", views.compile_trigger_view),
+        path(f"{prefix}triggers/infer", views.infer_trigger_view),
+        path(f"{prefix}lld/presets", views.lld_presets_view),
+        path(f"{prefix}environments", views.environments_collection),
+        path(f"{prefix}environments/<int:env_id>", views.environment_detail),
+        path(f"{prefix}zabbix/test-connection", views.zabbix_test_connection),
+        path(f"{prefix}zabbix/dry-run", views.zabbix_dry_run),
+        path(f"{prefix}zabbix/publish", views.zabbix_publish),
+        path(f"{prefix}audit", views.audit_recent),
+    ]
+
+
+urlpatterns = [
+    path("", views.index, name="index"),
+    *_api_patterns("api/v1/"),
+    *_api_patterns("api/"),
+]

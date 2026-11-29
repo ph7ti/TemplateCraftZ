@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TemplateCraftZ — Zabbix Template Studio</title>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("tcz_theme");
+        var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        if (saved === "dark" || (!saved && prefersDark)) {
+          document.documentElement.setAttribute("data-theme", "dark");
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">TCZ</span>
+      <div>
+        <h1>TemplateCraftZ</h1>
+        <p>Templates Zabbix 6.0 / 6.4 / 7.0 sem fadiga de alertas</p>
+      </div>
+    </div>
+
+    <div class="mode-switcher" role="tablist" aria-label="Modos de edição">
+      <button type="button" class="mode-tab active" data-mode="block" role="tab">1. Modo Bloco</button>
+      <button type="button" class="mode-tab" data-mode="guided" role="tab">2. Visual Guiado</button>
+      <button type="button" class="mode-tab" data-mode="advanced" role="tab">3. Avançado</button>
+    </div>
+
+    <div class="topbar-actions">
+      <button id="theme-toggle" type="button" class="btn icon-btn" title="Alternar modo claro / escuro" aria-label="Alternar modo claro / escuro">
+        <svg id="theme-icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        <svg id="theme-icon-sun" class="hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+      </button>
+      <button id="undo-btn" type="button" class="btn icon-btn" title="Desfazer (Ctrl+Z)" disabled>↶</button>
+      <button id="redo-btn" type="button" class="btn icon-btn" title="Refazer (Ctrl+Y)" disabled>↷</button>
+      <button id="wizard-btn" class="btn accent-btn">Assistente</button>
+      <button id="new-template" class="btn ghost">Novo</button>
+      <button id="import-template-btn" class="btn">Importar</button>
+      <button id="lint-template-btn" class="btn">Auditar <span id="lint-badge" class="badge hidden"></span></button>
+      <button id="revisions-btn" class="btn">Revisões</button>
+      <button id="diff-versions-btn" class="btn">Diff 6↔7</button>
+      <button id="zabbix-lab-btn" class="btn">Zabbix Dry-Run</button>
+      <button id="docs-btn" class="btn">Doc ?</button>
+      <button id="save-template" class="btn primary">Salvar</button>
+      <div class="menu-wrap">
+        <button id="export-menu-btn" class="btn">Exportar ▾</button>
+        <div id="export-menu" class="menu hidden">
+          <button data-export="yaml">Baixar YAML</button>
+          <button data-export="xml">Baixar XML</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="sidebar" id="palette">
+      <div class="sidebar-section">
+        <h2>Adicionar Blocos</h2>
+        <p class="muted">Clique para adicionar ao template em qualquer modo.</p>
+        <div class="palette-list">
+          <button class="palette-item" data-type="item">
+            <span class="chip item">métrica</span>
+            <span>Coleta (Item)</span>
+          </button>
+          <button class="palette-item" data-type="trigger">
+            <span class="chip trigger">alerta</span>
+            <span>Condição / Trigger</span>
+          </button>
+          <button class="palette-item" data-type="macro">
+            <span class="chip macro">macro</span>
+            <span>Parâmetro {$...}</span>
+          </button>
+          <button class="palette-item" data-type="lld">
+            <span class="chip lld">LLD</span>
+            <span>Descoberta Dinâmica</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="sidebar-section">
+        <h2>Presets LLD (1 clique)</h2>
+        <p class="muted">Discos, partições, interfaces SNMP e serviços.</p>
+        <div id="lld-presets-list" class="saved-list"></div>
+      </div>
+
+      <div class="sidebar-section">
+        <h2>Templates Base (Anti-Fadiga)</h2>
+        <p class="muted">Bases calibradas para SO e rede.</p>
+        <div id="base-templates-list" class="saved-list"></div>
+      </div>
+
+      <div class="sidebar-section">
+        <h2>Receitas Componíveis</h2>
+        <p class="muted">Use <strong>+ Mesclar</strong> para combinar recursos.</p>
+        <div id="examples-list" class="saved-list"></div>
+      </div>
+
+      <div class="sidebar-section">
+        <h2>Templates Salvos</h2>
+        <div id="saved-list" class="saved-list"></div>
+      </div>
+    </aside>
+
+    <section class="workspace">
+      <div class="template-meta card">
+        <div class="field-row">
+          <label>Nome do template
+            <input id="tpl-name" type="text" placeholder="Template Linux Operação Anti-Fadiga" />
+          </label>
+          <label>Versão Zabbix
+            <select id="tpl-version">
+              <option value="7.0" selected>7.0 LTS</option>
+              <option value="6.4">6.4</option>
+              <option value="6.0">6.0 LTS</option>
+            </select>
+          </label>
+        </div>
+        <div class="field-row-equal">
+          <label>Descrição
+            <input id="tpl-description" type="text" placeholder="Objetivo operacional deste template" />
+          </label>
+          <label>Grupos (separados por vírgula)
+            <input id="tpl-groups" type="text" placeholder="Templates/Operating systems" />
+          </label>
+        </div>
+      </div>
+
+      <div id="lint-panel" class="card lint-panel hidden">
+        <div class="panel-header">
+          <strong>Auditor Anti-Fadiga &amp; Quick Fixes</strong>
+          <button id="close-lint" class="btn ghost sm">Fechar</button>
+        </div>
+        <div id="lint-results"></div>
+      </div>
+
+      <!-- MODO 1: MODO BLOCO (Node-RED / n8n style) -->
+      <div id="mode-block-view" class="card mode-panel">
+        <div class="block-toolbar">
+          <div id="block-resource-bar" class="resource-bar"></div>
+          <div class="zoom-controls">
+            <button type="button" id="block-auto-layout" class="btn sm">Auto-organizar</button>
+            <button type="button" id="block-fit-view" class="btn sm" title="Enquadrar todos os blocos">Enquadrar</button>
+            <button type="button" id="block-zoom-out" class="btn sm">−</button>
+            <span id="block-zoom-label" class="muted small">100%</span>
+            <button type="button" id="block-zoom-in" class="btn sm">+</button>
+            <button type="button" id="block-zoom-reset" class="btn ghost sm">1:1</button>
+          </div>
+        </div>
+        <div id="block-stage" class="block-stage">
+          <div id="block-empty" class="canvas-empty">
+            <p><strong>Modo Bloco (Estilo Node-RED / n8n)</strong></p>
+            <p class="muted">Adicione um Recurso acima (ex.: Servidor Linux, Windows, API HTTP, SNMP), conecte métricas e arraste fios das portas de saída para as portas de entrada.</p>
+            <p class="muted small">Ou carregue um Template Base / Receita à esquerda para ver o fluxo montado automaticamente.</p>
+          </div>
+          <div id="block-viewport" class="block-viewport">
+            <svg id="block-svg" class="block-svg" width="3200" height="2400"></svg>
+            <div id="block-nodes" class="block-nodes"></div>
+          </div>
+        </div>
+        <div class="block-legend">
+          <span><i class="dot resource"></i> Recurso</span>
+          <span><i class="dot item"></i> Métrica</span>
+          <span><i class="dot trigger"></i> Condição / Alerta</span>
+          <span><i class="dot lld"></i> Descoberta (LLD)</span>
+          <span><i class="dot macro"></i> Macro {$...}</span>
+          <span class="muted">Dica: arraste o fundo ou use a roda do mouse para navegar · Ctrl+Scroll para zoom · arraste da porta direita até uma esquerda verde para conectar</span>
+        </div>
+      </div>
+
+      <!-- MODO 2: VISUAL GUIADO -->
+      <div id="mode-guided-view" class="card mode-panel hidden">
+        <div class="guided-toolbar">
+          <div class="filter-pills">
+            <button type="button" class="pill-btn active" data-filter="all">Todos</button>
+            <button type="button" class="pill-btn" data-filter="item">Métricas</button>
+            <button type="button" class="pill-btn" data-filter="trigger">Alertas</button>
+            <button type="button" class="pill-btn" data-filter="lld">LLD</button>
+            <button type="button" class="pill-btn" data-filter="macro">Macros</button>
+          </div>
+          <input id="guided-search" type="search" placeholder="Filtrar por nome, chave ou expressão…" />
+        </div>
+        <div id="guided-list" class="canvas-list"></div>
+      </div>
+
+      <!-- MODO 3: AVANÇADO (Expressão Direta + Live Preview YAML/XML) -->
+      <div id="mode-advanced-view" class="advanced-grid hidden">
+        <div class="card mode-panel">
+          <div class="panel-header pad-header">
+            <strong>Entidades (Edição Técnica Direta)</strong>
+          </div>
+          <div id="advanced-list" class="canvas-list"></div>
+        </div>
+        <div class="card mode-panel">
+          <div class="panel-header pad-header">
+            <strong>Live Preview Oficial</strong>
+            <div class="topbar-actions">
+              <select id="adv-preview-format" class="compact-select">
+                <option value="yaml">YAML</option>
+                <option value="xml">XML</option>
+              </select>
+              <button type="button" id="adv-copy-preview" class="btn sm">Copiar</button>
+            </div>
+          </div>
+          <pre id="adv-preview-code" class="code-preview live-preview"></pre>
+        </div>
+      </div>
+    </section>
+
+    <aside class="inspector" id="inspector">
+      <div class="inspector-empty" id="inspector-empty">
+        <p>Selecione um bloco ou entidade para editar suas propriedades.</p>
+        <p class="muted small">Nos modos <strong>Bloco</strong> e <strong>Visual Guiado</strong>, triggers abrem no Assistente em Português Simples.</p>
+      </div>
+      <form id="inspector-form" class="hidden"></form>
+    </aside>
+  </main>
+
+  <!-- Drawer Lateral de Documentação Oficial Zabbix -->
+  <aside id="docs-drawer" class="docs-drawer hidden" aria-label="Documentação Oficial do Zabbix">
+    <div class="docs-drawer-head">
+      <div>
+        <strong>Documentação Oficial Contextual</strong>
+        <span id="docs-version-badge" class="badge ok">Zabbix 7.0</span>
+      </div>
+      <button id="close-docs-drawer" class="btn ghost sm">Fechar</button>
+    </div>
+    <div id="docs-category-tabs" class="docs-tabs"></div>
+    <div id="docs-list" class="docs-list"></div>
+  </aside>
+
+  <!-- Modal de Importação YAML/XML -->
+  <div id="import-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="panel-header">
+        <strong>Importar Template Zabbix (YAML ou XML)</strong>
+        <button id="close-import-modal" class="btn ghost sm">Fechar</button>
+      </div>
+      <p class="muted">Importe templates oficiais do Zabbix 6.0, 6.4 ou 7.0 — os blocos e conexões são montados automaticamente.</p>
+      <label>Arquivo (.yaml, .yml, .xml)
+        <input id="import-file" type="file" accept=".yaml,.yml,.xml,text/yaml,application/xml" />
+      </label>
+      <label>Ou cole o YAML/XML aqui
+        <textarea id="import-text" rows="10" placeholder="zabbix_export:&#10;  version: '7.0'&#10;  ..."></textarea>
+      </label>
+      <div class="form-actions">
+        <button id="cancel-import" type="button" class="btn ghost">Cancelar</button>
+        <button id="confirm-import" type="button" class="btn primary">Importar template</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal de Integração Zabbix Lab / Homolog (Dry-Run importcompare & Publicação) -->
+  <div id="zabbix-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card wide">
+      <div class="panel-header">
+        <strong>Validar no Zabbix (Lab Proxmox / Homologação)</strong>
+        <button id="close-zabbix-modal" class="btn ghost sm">Fechar</button>
+      </div>
+      <p class="muted">Usa <code>configuration.importcompare</code> para validar UUIDs, chaves, expressões e LLD direto no Zabbix real <strong>sem gravar nada</strong> antes da publicação.</p>
+
+      <label>Perfil de servidor Zabbix
+        <select id="zbx-profile-select"></select>
+      </label>
+
+      <div id="zbx-policy-note" class="human-summary hidden"></div>
+
+      <div id="zbx-adhoc-fields">
+        <div class="field-row">
+          <label>URL do Zabbix (ex.: https://zabbix-lab.local)
+            <input id="zbx-base-url" type="url" placeholder="http://192.168.1.50/zabbix" />
+          </label>
+          <label class="checkbox-label">Verificar TLS
+            <input id="zbx-verify-tls" type="checkbox" checked />
+          </label>
+        </div>
+        <button type="button" id="zbx-toggle-save-profile" class="btn ghost sm">+ Salvar como perfil de ambiente</button>
+        <div id="zbx-save-profile-box" class="subcard hidden">
+          <div class="two-cols">
+            <label>Nome do perfil
+              <input id="zbx-prof-name" type="text" placeholder="Proxmox Lab 7.0" />
+            </label>
+            <label>Tipo de ambiente
+              <select id="zbx-prof-kind">
+                <option value="lab">Lab (Proxmox / Local)</option>
+                <option value="homolog">Homologação</option>
+                <option value="prod">Produção (bloqueado por padrão)</option>
+              </select>
+            </label>
+          </div>
+          <label>Nome da Variável de Ambiente do Token (opcional, ex.: ZABBIX_LAB_TOKEN)
+            <input id="zbx-prof-envvar" type="text" placeholder="ZABBIX_LAB_TOKEN" />
+          </label>
+          <button type="button" id="zbx-save-profile-btn" class="btn primary sm">Salvar perfil (sem gravar token)</button>
+        </div>
+      </div>
+
+      <label style="margin-top:8px;">API Token do Zabbix (apenas em memória nesta sessão — nunca salvo no banco)
+        <input id="zbx-session-token" type="password" placeholder="Cole o API Token gerado no Zabbix (Users -> API tokens)" autocomplete="off" />
+      </label>
+
+      <div class="form-actions">
+        <button type="button" id="zbx-test-btn" class="btn">1. Testar Conexão</button>
+        <button type="button" id="zbx-dry-run-btn" class="btn primary">2. Validar Dry-Run (importcompare)</button>
+      </div>
+
+      <div class="subcard" style="margin-top:12px;">
+        <label class="label-row">
+          <span>Confirmar gravação no servidor Zabbix selecionado (passo opcional)</span>
+          <input id="zbx-publish-confirm" type="checkbox" />
+        </label>
+        <button type="button" id="zbx-publish-btn" class="btn danger sm">3. Publicar Template no Zabbix</button>
+      </div>
+
+      <div id="zbx-result-box" class="zbx-result hidden"></div>
+    </div>
+  </div>
+
+  <!-- Modal Assistente Guiado Passo a Passo (Para Não-Especialistas) -->
+  <div id="wizard-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="panel-header">
+        <strong>Assistente Guiado — Criar Template Anti-Fadiga</strong>
+        <button id="close-wizard-modal" class="btn ghost sm">Fechar</button>
+      </div>
+      <p class="muted">Responda 3 perguntas simples e o TemplateCraftZ monta o template completo com macros, histerese e LLD já calibrados.</p>
+
+      <label>1. O que você vai monitorar?
+        <select id="wiz-asset">
+          <option value="linux">Servidor Linux (Zabbix Agent)</option>
+          <option value="windows">Servidor Windows (Perf Counters + Event Log)</option>
+          <option value="http_api">API REST / Microserviço / SaaS (HTTP + JSONPath)</option>
+          <option value="snmp_device">Equipamento SNMP (UPS/Nobreak, Switch, Sensor)</option>
+          <option value="custom">Ativo Customizado (Script / UserParameter)</option>
+        </select>
+      </label>
+
+      <label>2. Qual o perfil de carga deste ativo?
+        <select id="wiz-workload">
+          <option value="balanced">Equilibrado — alerta após 30m sustentados + histerese</option>
+          <option value="heavy_batch">Workload pesado / Batch / ETL — alerta após 2h e ignora 01:00–05:00</option>
+          <option value="critical_realtime">Crítico / Tempo real — alerta após 15m sustentados</option>
+        </select>
+      </label>
+
+      <div class="subcard">
+        <strong>Módulos recomendados para incluir:</strong>
+        <div class="wizard-checks">
+          <label class="inline-check"><input type="checkbox" name="wiz-module" value="cpu" checked /> CPU sustentada</label>
+          <label class="inline-check"><input type="checkbox" name="wiz-module" value="disk_io" checked /> I/O de disco sustentado</label>
+          <label class="inline-check"><input type="checkbox" name="wiz-module" value="reboot" checked /> Reboot inesperado vs. manutenção</label>
+          <label class="inline-check"><input type="checkbox" name="wiz-module" value="filesystems_lld" checked /> Partições / Volumes (LLD)</label>
+          <label class="inline-check"><input type="checkbox" name="wiz-module" value="windows_services_lld" /> Serviços Automáticos (Windows LLD)</label>
+          <label class="inline-check"><input type="checkbox" name="wiz-module" value="snmp_interfaces_lld" /> Interfaces de Rede (SNMP LLD)</label>
+          <label class="inline-check"><input type="checkbox" name="wiz-module" value="tls" /> Certificado TLS / Expiração SSL</label>
+          <label class="inline-check"><input type="checkbox" name="wiz-module" value="ping" checked /> Ping / Conectividade ICMP</label>
+        </div>
+      </div>
+
+      <div class="field-row">
+        <label>3. Nome do Template
+          <input id="wiz-name" type="text" placeholder="Ex.: Template ERP Linux Batch" />
+        </label>
+        <label>Versão Zabbix
+          <select id="wiz-version">
+            <option value="7.0" selected>7.0 LTS</option>
+            <option value="6.4">6.4</option>
+            <option value="6.0">6.0 LTS</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="form-actions">
+        <button id="wizard-generate-btn" type="button" class="btn primary">Gerar Template Pronto</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Histórico Visual de Revisões & Rollback -->
+  <div id="revisions-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="panel-header">
+        <strong>Histórico de Revisões &amp; Rollback</strong>
+        <button id="close-revisions-modal" class="btn ghost sm">Fechar</button>
+      </div>
+      <p class="muted">Cada salvamento gera uma revisão imutável. Restaurar cria uma nova revisão sem apagar o histórico.</p>
+      <div id="revisions-list" class="rev-list"></div>
+    </div>
+  </div>
+
+  <!-- Modal Diff entre Versões Zabbix (6.0 <-> 6.4 <-> 7.0) -->
+  <div id="diff-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card wide">
+      <div class="panel-header">
+        <strong>Comparativo de Exportação entre Versões Zabbix</strong>
+        <button id="close-diff-modal" class="btn ghost sm">Fechar</button>
+      </div>
+      <div class="topbar-actions" style="margin-bottom:10px;">
+        <label style="margin:0;">De:
+          <select id="diff-from-version" class="compact-select">
+            <option value="6.0" selected>6.0 LTS</option>
+            <option value="6.4">6.4</option>
+            <option value="7.0">7.0 LTS</option>
+          </select>
+        </label>
+        <label style="margin:0;">Para:
+          <select id="diff-to-version" class="compact-select">
+            <option value="6.0">6.0 LTS</option>
+            <option value="6.4">6.4</option>
+            <option value="7.0" selected>7.0 LTS</option>
+          </select>
+        </label>
+        <label style="margin:0;">Formato:
+          <select id="diff-format" class="compact-select">
+            <option value="yaml" selected>YAML</option>
+            <option value="xml">XML</option>
+          </select>
+        </label>
+      </div>
+      <div id="diff-highlights"></div>
+      <div id="diff-output" class="code-preview diff-view"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script type="module" src="/static/js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,79 @@
+# Changelog — TemplateCraftZ
+
+## [Etapa 4] — 2026-11-29
+
+### Adicionado
+- **Assistente Guiado Passo a Passo (Wizard)** (`/api/v1/wizard/generate`): gera templates anti-fadiga completos em 3 perguntas simples (ativo, perfil de carga equilibrado/batch/crítico e módulos).
+- **Undo / Redo** (`Ctrl+Z` / `Ctrl+Y` e botões na topbar) com histórico de até 40 alterações.
+- **Duplicação de blocos em 1 clique** para Itens, Triggers, Macros e Regras LLD com geração automática de UUIDs e chaves/macros únicos.
+- **Histórico Visual de Revisões & Rollback** (`/api/v1/templates/:id/revisions/:rev/restore`): restaura qualquer revisão anterior criando uma nova revisão incremental e registrando no `AuditLogEntry`.
+- **Comparativo / Diff entre Versões Zabbix (`6.0 ↔ 6.4 ↔ 7.0`)** (`/api/v1/export/diff`) com destaque visual e resumo das diferenças de schema.
+- Suíte de testes ampliada para **64 testes passando**.
+
+### Alterado
+- **Reorganização do repositório:** projeto movido da subpasta `zabbix-template-builder/` diretamente para a raiz `TemplateCraftZ/` e removidos arquivos legados do Flask (`backend/app.py`, `backend/__main__.py`).
+
+## [Ajustes UX & Qualidade] — 2026-11-29
+
+### Adicionado
+- **Modo Escuro (Dark Mode)** com botão ícone (Lua/Sol) na topbar, detecção automática da preferência do sistema, persistência em `localStorage` e paleta otimizada para operação/NOC.
+- Rolagem vertical/horizontal com a roda do mouse (`Ctrl+Scroll` para zoom) e botão **Enquadrar** no **Modo Bloco**.
+- Indicadores visuais de amarração entre triggers e métricas (`🔗 <Métrica>` / `⚠ Sem métrica vinculada`) nos 3 modos e no inspetor, além de atualização automática das referências ao renomear a chave (`key_`) de um item.
+
+### Corrigido
+- Corrigido o arraste (pan) sobre `#block-nodes` no **Modo Bloco**, permitindo navegar livremente para ver blocos posicionados mais abaixo ou fora da área inicial.
+- Corrigida a amarração de triggers no frontend e no `infer_guided_meta` para evitar falsos vínculos por prefixo (ex.: `system.cpu.util` vs. `system.cpu.util[,iowait]`) e suportar chaves complexas com `/`, `,`, colchetes e aspas (`vfs.fs.size[/,pused]`, `perf_counter_en`, `eventlog`).
+
+## [Etapa 3] — 2026-11-29
+
+### Adicionado
+- **Conector Zabbix JSON-RPC multi-versão** (`core/integrations/zabbix_api.py`) com detecção automática de versão (`apiinfo.version`) e autenticação adaptada para **Zabbix 6.0 (`auth`)** e **Zabbix 6.4 / 7.0 (`Authorization: Bearer`)**.
+- **Validação segura Dry-Run (`configuration.importcompare`)** e **Publicação controlada** via API (`/api/v1/zabbix/test-connection`, `/api/v1/zabbix/dry-run`, `/api/v1/zabbix/publish`) com perfis de ambiente (`/api/v1/environments`), bloqueio padrão para `prod`, confirmação explícita, tokens somente em env/sessão e registro completo em `AuditLogEntry`.
+- **Editor Visual completo de Low-Level Discovery (LLD):** edição de filtros regex, protótipos de item e protótipos de trigger (com histerese), nós LLD no Modo Bloco e **5 Presets LLD de 1 clique** (`Discos & I/O Linux`, `Partições Linux`, `Volumes Windows`, `Serviços Windows` e `Interfaces SNMP`).
+- **Modal `Zabbix Dry-Run`** na interface web pronto para conectar no ambiente de lab **Proxmox** ou homologação.
+- Suíte de testes ampliada para **56 testes passando**.
+
+## [Etapa 2] — 2026-11-29
+
+### Adicionado
+- **Os 3 Modos Integrados de Edição** sincronizados em tempo real sobre o mesmo Modelo Canônico IR:
+  - **Modo Bloco (estilo Node-RED / n8n):** canvas interativo com zoom/pan, auto-layout, fios SVG Bézier, portas tipadas com validação visual de compatibilidade e adição guiada de métricas por recurso (`Linux`, `Windows`, `API REST`, `SNMP/IoT`, `Host Customizado`).
+  - **Modo Visual Guiado:** **Trigger Builder em Português Simples** (sustentação por tempo, botão `{$}` para extrair macro em 1 clique, toggle de Histerese, toggle de janela de backup/workload, fechamento manual e resumo em linguagem humana) + editor passo a passo de Preprocessing.
+  - **Modo Avançado:** edição técnica direta lado a lado com **Live Preview YAML/XML** para Zabbix `6.0`, `6.4` e `7.0`.
+- **Auditor Anti-Fadiga com Quick Fixes de 1 clique** (`/api/v1/lint/quick-fix`): corrige automaticamente `last()` volátil, janelas curtas, falta de histerese, limiares fixos e macros não declaradas.
+- **Painel de Documentação Oficial Contextual** (`/api/v1/docs`): explicações práticas, exemplos e links diretos para o manual oficial do Zabbix ajustados automaticamente para a versão selecionada (`6.0`, `6.4` ou `7.0`).
+- Suíte de testes ampliada para **51 testes passando**.
+
+## [Etapa 1] — 2026-11-29
+
+### Adicionado
+- Migração da aplicação para **Python + Django 5.2 LTS** (`config/`, `studio/`, `manage.py`) com modelos ORM (`ZabbixTemplate`, `TemplateRevision`, `AuditLogEntry`, `ZabbixEnvironmentProfile`) e suporte pronto a PostgreSQL.
+- Pacote de domínio puro `core/` desacoplado do framework web, com **Modelo Canônico IR (`schema_version=1`)** preparado para os 3 modos de edição (`builder_meta` + `flow_layout`).
+- Motor multi-versão de exportação e importação **YAML e XML** compatível com **Zabbix 6.0 LTS, 6.4 e 7.0 LTS** (UUIDs 32-hex oficiais, `groups` vs. `template_groups`, enums textuais, resolução automática de `/TEMPLATE/`, histerese, `manual_close`, `opdata`, `preprocessing`, `HTTP Agent`, `SNMP`, `Dependent Items` e `LLD`).
+- **Auditor Anti-Fadiga & Compatibilidade** (`/api/v1/lint`) detectando erros de importação, incompatibilidades de versão e riscos de falsos positivos.
+- **Receitas componíveis com opção `+ Mesclar`** (CPU sustentada, I/O de disco sustentado + LLD, Reboot inesperado vs. manutenção no Windows, API REST HTTP+JSONPath, SNMP UPS/Sensor e Certificado TLS).
+- Modais de **Importação YAML/XML** e **Preview ao vivo** na interface web.
+- Suíte de testes automatizados ampliada para **45 testes** (unitários, round-trip 6.0/6.4/7.0 e integração Django).
+
+### Corrigido
+- Validação de chaves Zabbix agora aceita sintaxe completa com colchetes, aspas, `perf_counter_en`, queries WMI, `eventlog` e macros `{$...}` / `{#...}`.
+- Corrigida renderização de campos `<textarea>` no inspetor do frontend.
+- Corrigida geração de UUIDs e estrutura de exportação YAML/XML para conformidade real com o importador do Zabbix 6.0+.
+
+## [Planejamento] — 2026-11-29
+
+### Adicionado
+- Especificação dos **3 modos integrados de criação/customização**: **Modo Bloco** (estilo Node-RED/n8n/Scratch com blocos e portas tipadas), **Modo Visual (Guiado)** e **Modo Avançado (Expressão Direta)**.
+
+### Alterado
+- Aprovada a migração da camada web para **Python + Django** já na **Etapa 1** (mantendo o domínio `core/` 100% puro), preparando o caminho para ORM/PostgreSQL e autenticação enterprise.
+
+## [Planejamento] — 2026-11-28
+
+### Adicionado
+- Estrutura de documentação versionável em `.doc/` (`README.md`, `ARQUITETURA-E-ROADMAP.md`, `CHANGELOG.md`).
+- Definição de arquitetura modular multi-versão (Zabbix 6.0 LTS, 6.4 e 7.0 LTS), guardrails evolutivos e roadmap pragmático em 6 etapas.
+- Estudo comparativo de stack (Python vs. Laravel) e definição da estratégia de autenticação enterprise (Local, LDAP/Kerberos, OIDC/Keycloak, SAML).
+
+### Alterado
+- Atualizado `.gitignore` para proteger documentação privada local (`.mydoc/`), ambientes virtuais (`.venv/`) e arquivos de segredos (`.env`).
