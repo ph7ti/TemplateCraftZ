@@ -88,6 +88,13 @@ Na barra superior, você pode alternar a qualquer momento entre **3 modos** que 
    - **`Baixar YAML`** / **`Baixar XML`**: download compatível com importação manual no Zabbix.
    - **`Salvar em gitops_templates/`**: grava o YAML determinístico na pasta local para pipelines GitOps.
 
+### 3.7 Simulador Visual de Fadiga (Testar antes de publicar)
+Antes mesmo de levar o template para o Zabbix, clique em **`Simular Fadiga`** na barra superior (ou no botão **`Simular`** dentro do Inspetor de qualquer trigger):
+1. Escolha a trigger e um cenário de estresse (*Pico curto de 4 min*, *Sobrecarga sustentada*, *Oscilação / Flapping*, *Janela de backup 01:00–05:00*, *Reinicialização* ou *Personalizado*).
+2. O gráfico SVG mostra a curva simulada, as linhas de **Disparo** e **Histerese**, as faixas de **Janela de Backup** e os períodos em **PROBLEM**.
+3. O painel compara automaticamente **sua trigger vs. uma trigger ingênua `last()`**, mostrando o percentual de redução de ruído.
+4. Você pode alterar temporariamente valores de macros `{$...}` dentro do modal para calibrar limiares/durações sem modificar o template antes de ter certeza.
+
 ---
 
 ## 4. Atalhos e Recursos Úteis

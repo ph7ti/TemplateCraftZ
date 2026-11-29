@@ -44,6 +44,7 @@
       <button id="new-template" class="btn ghost">Novo</button>
       <button id="import-template-btn" class="btn">Importar</button>
       <button id="lint-template-btn" class="btn">Auditar <span id="lint-badge" class="badge hidden"></span></button>
+      <button id="simulator-btn" class="btn">Simular Fadiga</button>
       <button id="revisions-btn" class="btn">Revisões</button>
       <button id="diff-versions-btn" class="btn">Diff 6↔7</button>
       <button id="zabbix-lab-btn" class="btn">Zabbix Dry-Run</button>
@@ -451,6 +452,53 @@
       </div>
       <div id="diff-highlights"></div>
       <div id="diff-output" class="code-preview diff-view"></div>
+    </div>
+  </div>
+
+  <!-- Modal Simulador Visual de Fadiga de Triggers -->
+  <div id="simulator-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card wide">
+      <div class="panel-header">
+        <strong>Simulador Visual de Fadiga de Alertas</strong>
+        <button id="close-simulator-modal" class="btn ghost sm">Fechar</button>
+      </div>
+      <p class="muted">Teste como sua trigger reage a picos curtos, sobrecargas reais, oscilações (flapping) e janelas de backup — comparando automaticamente com uma trigger ingênua <code>last()</code>.</p>
+
+      <div class="field-row">
+        <label>Trigger a simular
+          <select id="sim-trigger-select"></select>
+        </label>
+        <div style="display:flex;align-items:flex-end;">
+          <button type="button" id="sim-run-btn" class="btn primary sm">Re-simular</button>
+        </div>
+      </div>
+
+      <div id="sim-scenarios-list" class="sim-scenarios"></div>
+
+      <div id="sim-custom-box" class="subcard hidden" style="margin-top:8px;">
+        <strong>Parâmetros do Cenário Personalizado</strong>
+        <div class="sim-custom-grid">
+          <label>Valor basal
+            <input id="sim-custom-base" type="number" value="35" />
+          </label>
+          <label>Valor de pico
+            <input id="sim-custom-peak" type="number" value="96" />
+          </label>
+          <label>Duração do pico (min)
+            <input id="sim-custom-dur" type="number" value="20" min="1" max="240" />
+          </label>
+          <label>Hora inicial (0–23h)
+            <input id="sim-custom-hour" type="number" value="10" min="0" max="23" />
+          </label>
+        </div>
+      </div>
+
+      <div class="subcard" style="margin-top:8px;">
+        <div class="muted small" style="margin-bottom:6px;">Testar ajuste temporário de macros (sem alterar o template):</div>
+        <div id="sim-macro-overrides" class="sim-macro-row"></div>
+      </div>
+
+      <div id="sim-output" style="margin-top:12px;"></div>
     </div>
   </div>
 

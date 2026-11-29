@@ -1,5 +1,18 @@
 # Changelog — TemplateCraftZ
 
+## [Etapa 7 — Beta Readiness] — 2026-11-29
+
+### Adicionado
+- **Simulador Visual de Fadiga de Triggers** (`core/simulator.py`, `/api/v1/triggers/scenarios`, `/api/v1/triggers/simulate`, botão **`Simular Fadiga`** no topbar e **`Simular`** no Inspetor de Trigger):
+  - Simula qualquer trigger (resolvendo macros `{$...}`, histerese `recovery_expression` e janelas `time()`) em 6 cenários: *Pico curto (4 min)*, *Sobrecarga sustentada*, *Oscilação / Flapping*, *Janela de backup (01:00–05:00)*, *Reinicialização / Queda* e *Personalizado*.
+  - Gráfico SVG interativo (modo claro e escuro) + comparativo automático contra uma trigger ingênua `last()` exibindo percentual de redução de ruído e linha do tempo de eventos.
+  - Permite testar ajustes temporários de macros direto no simulador antes de alterar o template.
+- **Bateria real de estresse validada em Zabbix 7.0.32** nos hosts dedicados Ubuntu 26.04 (`ubuntu-stress`) e Alpine 3.24 (`alpine-stress`): **0 itens `Not supported`**, pico curto de 45s ignorado (0 alertas), sobrecarga sustentada disparada (`eventid=72`) e recuperação automática por histerese (`eventid=73`) sem flapping.
+- Suíte de testes ampliada para **82 testes passando** (`tests/test_stage7_simulator_and_linux_modern.py`).
+
+### Corrigido
+- **Receita Linux de Reinicialização (`core/catalog/wizard.py`, `core/catalog/block_catalog.py`):** módulo padrão `reboot` agora usa `system.uptime < {$SYSTEM.UPTIME.MIN}` (`manual_close`), eliminando erros de `Not supported` em Debian 12/Proxmox (`systemd-journald`), Ubuntu (`0640 syslog:adm`) e Alpine (`/var/log/messages`). Monitoramento de logs de crash (`log[{$SYSLOG.PATH},...]`) foi movido para módulo opcional `syslog_crash`.
+
 ## [Documentação Beta] — 2026-11-29
 
 ### Adicionado

@@ -31,7 +31,8 @@ WIZARD_ASSETS: Dict[str, Dict[str, Any]] = {
             {"id": "memory", "label": "Memória RAM & Swap", "hint": "vm.memory.size[pused], available e swap pfree", "recommended": True},
             {"id": "disk_io", "label": "I/O de Disco sustentado + LLD", "hint": "iowait + vfs.dev.discovery (ignora loop/ram/dm)", "recommended": True},
             {"id": "filesystems_lld", "label": "Partições & Inodes (LLD)", "hint": "vfs.fs.discovery (pused + inodes, ignora tmpfs/overlay)", "recommended": True},
-            {"id": "reboot", "label": "Queda inesperada / Kernel Panic / OOM", "hint": "system.uptime + syslog panic/OOM (manual_close)", "recommended": True},
+            {"id": "reboot", "label": "Reinicialização / Queda do Servidor (Uptime)", "hint": "system.uptime < {$SYSTEM.UPTIME.MIN} (manual_close) — 100% compatível com Debian 12, Ubuntu, Proxmox e Alpine", "recommended": True},
+            {"id": "syslog_crash", "label": "Logs de Kernel Panic / OOM (rsyslog opcional)", "hint": "Opcional: requer rsyslog ativo e permissão de leitura em {$SYSLOG.PATH} (/var/log/syslog ou /var/log/messages)", "recommended": False},
             {"id": "systemd_lld", "label": "Serviços Systemd (Agent 2 LLD)", "hint": "systemd.unit.discovery (alerta serviços failed)", "recommended": False},
             {"id": "ping", "label": "Conectividade ICMP (Ping & Perda)", "hint": "icmpping + icmppingloss", "recommended": True},
         ],
@@ -285,17 +286,56 @@ def generate_wizard_template(spec: Dict[str, Any]) -> Dict[str, Any]:
                 tpl,
                 {
                     "items": [
-                        {"name": "System uptime", "key_": "system.uptime", "type": "Zabbix agent", "value_type": "unsigned", "interval": "5m", "units": "uptime", "description": "Tempo desde o último boot"},
-                        {"name": "Kernel panic / OOM events", "key_": "log[/var/log/syslog,kernel panic|Out of memory|watchdog]", "type": "Zabbix agent (active)", "value_type": "log", "interval": "1m", "description": "Eventos de queda não programada no syslog"},
+                        {
+                            "name": "System uptime",
+                            "key_": "system.uptime",
+                            "type": "Zabbix agent",
+                            "value_type": "unsigned",
+                            "interval": "1m",
+                            "units": "uptime",
+                            "description": "Tempo desde o último boot (portável em Debian 12/Proxmox, Ubuntu, RHEL e Alpine sem depender de rsyslog)",
+                        },
                     ],
                     "triggers": [
                         {
-                            "name": "Queda não programada / Kernel Panic ou OOM detectado",
-                            "expression": "nodata(/TEMPLATE/log[/var/log/syslog,kernel panic|Out of memory|watchdog],30m)=0",
+                            "name": "Servidor reiniciado (uptime menor que {$SYSTEM.UPTIME.MIN})",
+                            "expression": "last(/TEMPLATE/system.uptime)<{$SYSTEM.UPTIME.MIN}",
+                            "priority": "warning",
+                            "manual_close": True,
+                            "opdata": "Uptime: {ITEM.LASTVALUE1}",
+                            "description": "Detecta reinicialização recente sem depender de /var/log/syslog (compatível com systemd-journald e Alpine Linux). Use fechamento manual para registrar se foi manutenção ou queda inesperada.",
+                        }
+                    ],
+                    "macros": [
+                        {"macro": "{$SYSTEM.UPTIME.MIN}", "value": "10m", "description": "Uptime mínimo (s/m) abaixo do qual o servidor é sinalizado como recém-reiniciado"},
+                    ],
+                },
+            )
+        if "syslog_crash" in modules:
+            _merge_entities(
+                tpl,
+                {
+                    "items": [
+                        {
+                            "name": "Kernel panic / OOM events (syslog)",
+                            "key_": "log[{$SYSLOG.PATH},kernel panic|Out of memory|watchdog]",
+                            "type": "Zabbix agent (active)",
+                            "value_type": "log",
+                            "interval": "1m",
+                            "description": "Eventos de queda não programada no syslog (requer rsyslog ativo e usuário zabbix com permissão de leitura, ex.: grupo adm/wheel)",
+                        },
+                    ],
+                    "triggers": [
+                        {
+                            "name": "Queda não programada / Kernel Panic ou OOM detectado no syslog",
+                            "expression": "nodata(/TEMPLATE/log[{$SYSLOG.PATH},kernel panic|Out of memory|watchdog],30m)=0",
                             "priority": "high",
                             "manual_close": True,
-                            "description": "Indício de reinício forçado sem intervenção humana limpa.",
+                            "description": "Indício de kernel panic, OOM killer ou watchdog no arquivo {$SYSLOG.PATH}.",
                         }
+                    ],
+                    "macros": [
+                        {"macro": "{$SYSLOG.PATH}", "value": "/var/log/syslog", "description": "Caminho do syslog no host (/var/log/syslog no Ubuntu/Debian com rsyslog, /var/log/messages no Alpine/RHEL)"},
                     ],
                 },
             )

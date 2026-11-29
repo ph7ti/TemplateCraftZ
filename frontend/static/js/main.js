@@ -26,6 +26,7 @@ import {
   undoTemplate,
 } from "./state.js";
 import { initStage4Modals } from "./stage4_modals.js";
+import { initSimulatorModal, openSimulatorModal } from "./simulator_modal.js";
 import { initZabbixModal, openZabbixModal } from "./zabbix_modal.js";
 
 let previewTimer = null;
@@ -347,6 +348,7 @@ const editorCallbacks = {
     }
   },
   onSwitchMode: setMode,
+  onSimulate: (id) => openSimulatorModal(id),
   onChange: ({ keepInspector = false } = {}) => {
     if (state.mode === "block") renderBlockEditor();
     if (state.mode === "guided") renderGuidedList("guided-list");
@@ -857,6 +859,7 @@ async function boot() {
       if (opts.lint) renderLintReport(opts.lint);
     },
   });
+  initSimulatorModal({ toast });
   wireEvents();
   await loadAuthSession();
   await loadCatalogs();

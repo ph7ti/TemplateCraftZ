@@ -33,6 +33,7 @@ from core.integrations import ZabbixApiClient, ZabbixApiError, normalize_zabbix_
 from core.integrations.secrets import has_env_secret
 from core.ir import SUPPORTED_VERSIONS, TemplateBuilderError, normalize_template
 from core.linter import apply_quick_fix, lint_template
+from core.simulator import list_simulation_scenarios, simulate_trigger
 from core.trigger_builder import compile_guided_trigger, infer_guided_meta
 from .auth_context import build_request_context
 from .models import ZabbixEnvironmentProfile
@@ -441,6 +442,43 @@ def infer_trigger_view(request: HttpRequest) -> JsonResponse:
         body = _parse_json_body(request)
         meta = infer_guided_meta(body)
         return JsonResponse({"builder_meta": meta})
+    except TemplateBuilderError as exc:
+        return _error_response(exc)
+
+
+@require_GET
+def trigger_scenarios_view(request: HttpRequest) -> JsonResponse:
+    return JsonResponse({"scenarios": list_simulation_scenarios()})
+
+
+@csrf_exempt
+@require_POST
+def simulate_trigger_view(request: HttpRequest) -> JsonResponse:
+    try:
+        body = _parse_json_body(request)
+        trigger = body.get("trigger") if isinstance(body.get("trigger"), dict) else None
+        macros = body.get("macros") if isinstance(body.get("macros"), list) else []
+        if trigger is None and isinstance(body.get("template"), dict):
+            tpl = body["template"]
+            macros = tpl.get("macros") or macros
+            triggers = tpl.get("triggers") or []
+            trigger_id = str(body.get("trigger_id") or "").strip()
+            trigger = next((t for t in triggers if t.get("id") == trigger_id or t.get("uuid") == trigger_id), None)
+            if trigger is None and triggers:
+                trigger = triggers[0]
+        if trigger is None:
+            raise TemplateBuilderError("Selecione uma trigger para simular.", field="trigger")
+        scenario_id = str(body.get("scenario_id") or "short_spike").strip()
+        custom_params = body.get("custom_params") if isinstance(body.get("custom_params"), dict) else None
+        macro_overrides = body.get("macro_overrides") if isinstance(body.get("macro_overrides"), dict) else None
+        result = simulate_trigger(
+            trigger,
+            macros=macros,
+            scenario_id=scenario_id,
+            custom_params=custom_params,
+            macro_overrides=macro_overrides,
+        )
+        return JsonResponse(result)
     except TemplateBuilderError as exc:
         return _error_response(exc)
 

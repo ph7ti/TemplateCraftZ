@@ -33,6 +33,8 @@ def _api_patterns(prefix: str):
         path(f"{prefix}blocks/catalog", views.block_catalog_view),
         path(f"{prefix}triggers/compile", views.compile_trigger_view),
         path(f"{prefix}triggers/infer", views.infer_trigger_view),
+        path(f"{prefix}triggers/scenarios", views.trigger_scenarios_view),
+        path(f"{prefix}triggers/simulate", views.simulate_trigger_view),
         path(f"{prefix}lld/presets", views.lld_presets_view),
         path(f"{prefix}environments", views.environments_collection),
         path(f"{prefix}environments/<int:env_id>", views.environment_detail),

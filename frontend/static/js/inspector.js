@@ -424,7 +424,7 @@ function renderGuidedTriggerInspector(form, node, callbacks) {
   </div>`;
 
   html += field("Descrição operacional / Runbook", "trig_description", node.description, { type: "textarea" });
-  html += `<div class="form-actions"><button type="button" class="btn danger" id="delete-node">Excluir</button><button type="button" class="btn" id="duplicate-node">Duplicar</button><button type="submit" class="btn primary">Aplicar regra</button></div>`;
+  html += `<div class="form-actions"><button type="button" class="btn danger" id="delete-node">Excluir</button><button type="button" class="btn" id="simulate-trigger">Simular</button><button type="button" class="btn" id="duplicate-node">Duplicar</button><button type="submit" class="btn primary">Aplicar regra</button></div>`;
   form.innerHTML = html;
   wireDocButtons(form);
 
@@ -533,6 +533,7 @@ function renderGuidedTriggerInspector(form, node, callbacks) {
   });
 
   form.querySelector("#switch-to-advanced")?.addEventListener("click", () => callbacks.onSwitchMode?.("advanced"));
+  form.querySelector("#simulate-trigger")?.addEventListener("click", () => callbacks.onSimulate?.(node.id));
   form.querySelector("#delete-node").addEventListener("click", () => callbacks.onRemove?.(node.id));
   form.querySelector("#duplicate-node")?.addEventListener("click", () => callbacks.onDuplicate?.(node.id));
   form.onsubmit = (e) => {
@@ -565,7 +566,7 @@ function renderAdvancedTriggerInspector(form, node, callbacks) {
   html += field("Descrição", "description", node.description, { type: "textarea" });
   html += field("Permitir fechamento manual", "manual_close", Boolean(node.manual_close), { type: "checkbox" });
   html += field("Ativo", "enabled", node.enabled, { type: "checkbox" });
-  html += `<div class="form-actions"><button type="button" class="btn danger" id="delete-node">Excluir</button><button type="button" class="btn" id="duplicate-node">Duplicar</button><button type="submit" class="btn primary">Aplicar</button></div>`;
+  html += `<div class="form-actions"><button type="button" class="btn danger" id="delete-node">Excluir</button><button type="button" class="btn" id="simulate-trigger">Simular</button><button type="button" class="btn" id="duplicate-node">Duplicar</button><button type="submit" class="btn primary">Aplicar</button></div>`;
 
   form.innerHTML = html;
   wireDocButtons(form);
@@ -577,6 +578,7 @@ function renderAdvancedTriggerInspector(form, node, callbacks) {
       callbacks.onChange?.({ keepInspector: k !== "recovery_mode" });
     });
   });
+  form.querySelector("#simulate-trigger")?.addEventListener("click", () => callbacks.onSimulate?.(node.id));
   form.querySelector("#delete-node").addEventListener("click", () => callbacks.onRemove?.(node.id));
   form.querySelector("#duplicate-node")?.addEventListener("click", () => callbacks.onDuplicate?.(node.id));
   form.onsubmit = (e) => {
