@@ -1,5 +1,11 @@
 # Changelog — TemplateCraftZ
 
+## [Staging LXC Proxmox] — 2026-12-10
+
+### Adicionado
+- [`.doc/GUIA-DEPLOY-LXC-PROXMOX.md`](./GUIA-DEPLOY-LXC-PROXMOX.md): guia de deploy em arquitetura de 2 containers LXC no Proxmox VE (App Django/Gunicorn/Nginx + PostgreSQL dedicado, com `zabbix-agent2`, `TEMPLATECRAFTZ_AUTH_MODE=enforced` e SSO Keycloak OIDC).
+- Validação completa de Staging em LXC Debian 13 (Python 3.13 + PostgreSQL 17 + Nginx + Gunicorn + Keycloak OIDC PKCE `S256` + Zabbix 7.0.32 `importcompare` + 86/86 testes `pytest`).
+
 ## [Etapa 8 — Beta Completo] — 2026-11-29
 
 ### Adicionado
