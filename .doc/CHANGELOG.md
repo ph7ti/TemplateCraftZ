@@ -1,5 +1,15 @@
 # Changelog — TemplateCraftZ
 
+## [Receita LXC Único — Proxmox VE] — 2026-12-13
+
+### Adicionado
+- **Receita automatizada de provisionamento em 1 Container LXC (Proxmox VE)** em `deploy/proxmox-lxc/`:
+  - `create-templatecraftz-lxc.sh`: script interativo (e modo `NON_INTERACTIVE=1`) para rodar no shell do Proxmox VE; sugere próximo `CTID`, lista storages ativos, localiza/baixa template Debian 12/13 automaticamente e cria LXC unprivileged com `nesting=1` e `onboot=1`.
+  - `install-inside-lxc.sh`: instalador all-in-one suportando `TCZ_DB_MODE=postgresql` (local UTF-8), `sqlite` ou `external`, gerando segredos aleatórios (`chmod 600`), configurando Gunicorn (`systemd`), Nginx, `zabbix-agent2` opcional e validando `/api/v1/health`.
+  - `update-templatecraftz-lxc.sh`: atualização em 1 comando (`git pull` + `pip` + `migrate` + `collectstatic` + `restart`).
+- Testes automatizados em `tests/test_deploy_lxc_recipe.py` (sintaxe `bash -n`, permissões `+x`, ausência de segredos hardcoded e suporte aos 3 modos de banco) — suíte total em **89 testes passando**.
+- `README.md` e `.doc/GUIA-DEPLOY-LXC-PROXMOX.md` atualizados com a opção de provisionamento em 1 LXC.
+
 ## [Staging LXC Proxmox] — 2026-12-10
 
 ### Adicionado

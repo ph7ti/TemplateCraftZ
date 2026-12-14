@@ -14,8 +14,26 @@ Aplicação web gráfica em **Python + Django 5.2 LTS** para capacitar times de 
 - **Conector Zabbix JSON-RPC (Lab Proxmox / Homologação):** detecção de versão (`apiinfo.version`), **Dry-Run seguro (`configuration.importcompare`)** e publicação controlada com política de ambiente e Audit Log.
 - **Produtividade:** Undo/Redo (`Ctrl+Z`/`Ctrl+Y`), duplicação de blocos, histórico de revisões com rollback em 1 clique e **Modo Escuro (Dark Mode)**.
 
-## Como executar
+## Como executar / Provisionar
 
+### Opção 1 — Container LXC único no Proxmox VE (Receita automatizada)
+No shell do nó Proxmox VE, execute o script interativo que cria o LXC Debian 12/13 (unprivileged), instala PostgreSQL local (ou SQLite/externo), Django 5.2 + Gunicorn + Nginx e valida o healthcheck automaticamente:
+
+```bash
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/ph7ti/TemplateCraftZ/main/deploy/proxmox-lxc/create-templatecraftz-lxc.sh)"
+```
+
+> Veja todas as opções (modo não-interativo, SQLite, PostgreSQL externo ou 2 LXCs separados) em [`.doc/GUIA-DEPLOY-LXC-PROXMOX.md`](.doc/GUIA-DEPLOY-LXC-PROXMOX.md).
+
+### Opção 2 — Docker Compose (App + PostgreSQL 16 + Keycloak opcional)
+```bash
+cp .env.example .env
+docker compose up -d --build
+# Com Keycloak local de lab:
+docker compose --profile keycloak up -d --build
+```
+
+### Opção 3 — Desenvolvimento Local (Python + SQLite)
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
@@ -30,17 +48,19 @@ Abra `http://127.0.0.1:8000` (e o painel admin em `http://127.0.0.1:8000/admin/`
 
 ```text
 TemplateCraftZ/
-├── core/           # Domínio Zabbix 100% puro (IR, validador, codecs 6.0/6.4/7.0, linter, catálogo, Zabbix API)
-├── config/         # Configuração do projeto Django
-├── studio/         # App Django (ORM, revisões, audit log, perfis de ambiente, API REST v1)
-├── frontend/       # Interface web (ES Modules nativos, CSS com Dark Mode)
-├── .doc/           # Documentação resumida e changelog
-└── tests/          # Suíte de testes unitários e de integração Django
+├── core/                  # Domínio Zabbix 100% puro (IR, validador, codecs 6.0/6.4/7.0, linter, simulador, promoção, Zabbix API)
+├── config/                # Configuração do projeto Django
+├── studio/                # App Django (ORM, catálogo, revisões, audit log, auth enterprise, API REST v1)
+├── frontend/              # Interface web (ES Modules nativos, CSS com Dark Mode)
+├── deploy/proxmox-lxc/    # Receita automatizada de provisionamento e atualização em Container LXC (Proxmox VE)
+├── .doc/                  # Documentação resumida e changelog
+└── tests/                 # Suíte de testes unitários e de integração Django
 ```
 
 ## Documentação
 
-- [Guia de Uso Completo](.doc/GUIA-DE-USO.md) — Como usar os 3 modos (Bloco, Visual Guiado e Avançado), Assistente Guiado, Auditor Anti-Fadiga, Dry-Run e Exportação Direta para o Zabbix.
+- [Guia de Uso Completo](.doc/GUIA-DE-USO.md) — Como usar os 3 modos (Bloco, Visual Guiado e Avançado), Assistente Guiado, Simulador de Fadiga, Catálogo da Equipe, Promoção e Exportação Direta para o Zabbix.
+- [Guia de Deploy em Container LXC (Proxmox VE)](.doc/GUIA-DEPLOY-LXC-PROXMOX.md) — Receita automatizada em 1 LXC (all-in-one) e arquitetura em 2 LXCs (App + PostgreSQL dedicado).
 - [Guia de Configuração do Keycloak & Autenticação Enterprise](.doc/GUIA-KEYCLOAK-E-AUTENTICACAO.md) — Passo a passo de OIDC/Keycloak + RBAC, Usuário Local, LDAP/AD, Kerberos (SPNEGO) e SAML 2.0.
 - [Arquitetura e Roadmap](.doc/ARQUITETURA-E-ROADMAP.md) e [Changelog](.doc/CHANGELOG.md).
 

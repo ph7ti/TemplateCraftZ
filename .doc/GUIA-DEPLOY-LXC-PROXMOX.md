@@ -1,65 +1,83 @@
-# Guia de Deploy em Containers LXC (Proxmox VE)
+# Guia de Deploy em Container LXC (Proxmox VE)
 
-Este guia descreve a arquitetura recomendada de **Staging / Produção leve** em containers LXC no Proxmox VE, separando a camada de aplicação do banco de dados PostgreSQL.
+O TemplateCraftZ oferece duas opções oficiais em **containers LXC** no Proxmox VE:
 
-## 1. Arquitetura Recomendada (2 LXCs)
+1. **Opção A (Mais rápida — 1 Container LXC All-in-One):** receita automatizada pronta em [`deploy/proxmox-lxc/`](../deploy/proxmox-lxc/) que cria e configura tudo em um único container (PostgreSQL local ou SQLite + Django 5.2 + Gunicorn + Nginx + `zabbix-agent2` opcional).
+2. **Opção B (Staging/Produção — 2 Containers LXC):** separa a camada de aplicação (`templatecraftz`) do banco PostgreSQL dedicado (`tcz-postgres`).
+
+---
+
+## Opção A — Receita Automatizada em 1 Container LXC (All-in-One)
+
+### A.1 Execução interativa no shell do host Proxmox VE (estilo Community Scripts)
+```bash
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/ph7ti/TemplateCraftZ/main/deploy/proxmox-lxc/create-templatecraftz-lxc.sh)"
+```
+
+O script pergunta de forma guiada (sugerindo o próximo `CTID` livre e storages ativos):
+- `CTID`, `Hostname`, `Storage`, `vCPUs` (`2`), `RAM` (`2048 MB`), `Disco` (`10 GB`)
+- Rede (`dhcp` ou IP estático CIDR + gateway)
+- Banco de dados:
+  - **`postgresql` (padrão):** instala PostgreSQL local no próprio LXC (UTF-8, restrito a `127.0.0.1`)
+  - **`sqlite`:** modo ultra-leve sem serviço de banco
+  - **`external`:** conecta em um PostgreSQL externo (outro LXC ou servidor dedicado)
+- Modo de autenticação (`enforced` gera usuário `admin` com senha aleatória segura; ou `dev_anonymous` para lab aberto)
+- Instalação opcional do `zabbix-agent2` apontando para o seu Zabbix Server
+
+Ao final, o script valida `GET /api/v1/health` e exibe a URL e credenciais geradas.
+
+### A.2 Execução não-interativa (CI / automação)
+```bash
+NON_INTERACTIVE=1 \
+CTID=240 \
+HOSTNAME=templatecraftz \
+STORAGE=local-lvm \
+IP_CONFIG=192.168.0.240/24 \
+GATEWAY=192.168.0.1 \
+TCZ_DB_MODE=postgresql \
+TCZ_AUTH_MODE=enforced \
+bash deploy/proxmox-lxc/create-templatecraftz-lxc.sh
+```
+
+### A.3 Instalar dentro de um container LXC Debian 12/13 ou Ubuntu já existente
+```bash
+curl -fsSL https://raw.githubusercontent.com/ph7ti/TemplateCraftZ/main/deploy/proxmox-lxc/install-inside-lxc.sh | sudo bash
+```
+
+### A.4 Atualizar o container para a versão mais recente (`main`)
+A partir do host Proxmox:
+```bash
+pct exec <CTID> -- /opt/templatecraftz/deploy/proxmox-lxc/update-templatecraftz-lxc.sh
+```
+Ou diretamente dentro do container:
+```bash
+/opt/templatecraftz/deploy/proxmox-lxc/update-templatecraftz-lxc.sh
+```
+
+---
+
+## Opção B — Arquitetura Separada em 2 Containers LXC (App + PostgreSQL Dedicado)
 
 | Container | Papel | Recursos sugeridos | Serviços |
 |---|---|---|---|
 | **App LXC (`templatecraftz`)** | Aplicação Web + API | 2 vCPU, 2 GB RAM, 10 GB | Python 3 + Django 5.2 + Gunicorn (`127.0.0.1:8000`) + Nginx (`:80` / `:443`) + `zabbix-agent2` |
 | **DB LXC (`tcz-postgres`)** | Banco de Dados | 1 vCPU, 1 GB RAM, 8 GB | PostgreSQL 16/17 (UTF-8, `scram-sha-256` restrito ao IP do App LXC) + `zabbix-agent2` |
 
-> **Dica:** use containers **unprivileged** com `nesting=1` e `onboot=1`, em storage ZFS ou LVM-Thin com folga.
-
----
-
-## 2. Banco de Dados (DB LXC)
-1. Instale `postgresql` e configure `listen_addresses` para escutar apenas em `127.0.0.1` e no IP interno do container DB.
-2. Em `pg_hba.conf`, libere acesso **somente** para o IP `/32` do container da aplicação usando `scram-sha-256`:
-   ```text
-   host templatecraftz tcz_app <IP_APP_LXC>/32 scram-sha-256
-   ```
-3. Crie a role `tcz_app` com senha forte e o banco em UTF-8:
+1. No **DB LXC**, configure `listen_addresses` para o IP interno, libere `host templatecraftz tcz_app <IP_APP_LXC>/32 scram-sha-256` em `pg_hba.conf` e crie o banco UTF-8:
    ```bash
    createdb -O tcz_app -E UTF8 -T template0 --lc-collate=C.UTF-8 --lc-ctype=C.UTF-8 templatecraftz
    ```
+2. No **App LXC**, execute o instalador interno em modo `external`:
+   ```bash
+   TCZ_DB_MODE=external \
+   TCZ_DB_HOST=<IP_DB_LXC> \
+   TCZ_DB_USER=tcz_app \
+   TCZ_DB_PASSWORD=<SENHA_DB> \
+   bash deploy/proxmox-lxc/install-inside-lxc.sh
+   ```
 
 ---
 
-## 3. Aplicação (App LXC)
-1. Instale `python3`, `python3-venv`, `git`, `nginx`, `postgresql-client` e `zabbix-agent2`.
-2. Crie o usuário de sistema não-root `tcz` e clone o repositório em `/opt/templatecraftz`.
-3. Crie o virtualenv e instale `requirements-enterprise.txt`:
-   ```bash
-   python3 -m venv /opt/templatecraftz/.venv
-   /opt/templatecraftz/.venv/bin/pip install -r /opt/templatecraftz/requirements-enterprise.txt
-   ```
-4. Crie `/opt/templatecraftz/.env` (`chmod 600`, dono `tcz:tcz`) com base em `.env.example`:
-   - `DJANGO_DEBUG=false`
-   - `DJANGO_SECRET_KEY=<chave-aleatoria-50-chars>`
-   - `DB_ENGINE=postgresql`, `DB_HOST=<IP_DB_LXC>`, `DB_NAME=templatecraftz`, `DB_USER=tcz_app`, `DB_PASSWORD=<senha>`
-   - `TEMPLATECRAFTZ_AUTH_MODE=enforced`
-   - Variáveis `AUTH_OIDC_*` apontando para o Keycloak e `ZABBIX_LAB_TOKEN` (nunca gravado no banco).
-5. Aplique migrações e gere estáticos:
-   ```bash
-   .venv/bin/python manage.py migrate --noinput
-   .venv/bin/python manage.py collectstatic --noinput
-   ```
-6. Suba o serviço `systemd` (`templatecraftz.service` com Gunicorn `--bind 127.0.0.1:8000 --workers 3`) e configure o Nginx servindo `/static/` de `/opt/templatecraftz/staticfiles/` e fazendo proxy reverso para `http://127.0.0.1:8000`.
-7. No Keycloak, adicione `http://<IP_OU_FQDN>/auth/oidc/callback` nos `Valid redirect URIs` do Client `templatecraftz`.
-
----
-
-## 4. Rotina de Atualização (Deploy contínuo)
-```bash
-pct exec <CTID_APP> -- su -s /bin/bash tcz -c '
-  cd /opt/templatecraftz &&
-  git pull --ff-only &&
-  .venv/bin/pip install -q -r requirements-enterprise.txt &&
-  .venv/bin/python manage.py migrate --noinput &&
-  .venv/bin/python manage.py collectstatic --noinput -v 0
-'
-pct exec <CTID_APP> -- systemctl restart templatecraftz
-```
-
-> **Produção:** adicione TLS/HTTPS no Nginx (Let's Encrypt ou CA interna) e defina `COOKIE_SECURE=true` no `.env`.
+## Próximos passos pós-instalação (SSO e HTTPS)
+- **Keycloak / OIDC:** descomente as variáveis `AUTH_OIDC_*` em `/opt/templatecraftz/.env`, adicione `http://<IP_OU_FQDN>/auth/oidc/callback` nos `Valid redirect URIs` do Client no Keycloak e rode `systemctl restart templatecraftz` (veja [GUIA-KEYCLOAK-E-AUTENTICACAO.md](./GUIA-KEYCLOAK-E-AUTENTICACAO.md)).
+- **HTTPS (Produção):** configure TLS no Nginx (Let's Encrypt ou CA interna) e altere `COOKIE_SECURE=true` em `/opt/templatecraftz/.env`.
